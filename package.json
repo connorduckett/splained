@@ -1,0 +1,91 @@
+{
+  "name": "splained",
+  "productName": "SPLained",
+  "version": "1.0.0",
+  "description": "SPL meter, multi-input RTA and transfer function analyzer for live sound.",
+  "author": "Connor Duckett",
+  "private": true,
+  "type": "module",
+  "main": "out/main.cjs",
+  "devDependencies": {
+    "@fontsource-variable/archivo": "^6.0.1",
+    "@fontsource/permanent-marker": "^6.0.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "node-addon-api": "^8.9.2",
+    "node-gyp": "^13.2.0",
+    "playwright-core": "^1.66.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  },
+  "scripts": {
+    "native": "node-gyp rebuild",
+    "build": "tsc && vite build && node scripts/bundle.mjs",
+    "start": "npm run build && electron .",
+    "demo": "npm run build && SPLAINED_SIM=1 electron .",
+    "test": "vitest run",
+    "icon": "electron scripts/icon.cjs",
+    "test:app": "npm run build && node test/app.e2e.mjs && node test/mixed.e2e.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/connorduckett/splained.git"
+  },
+  "build": {
+    "appId": "com.connorduckett.splained",
+    "productName": "SPLained",
+    "directories": {
+      "output": "dist",
+      "buildResources": "assets"
+    },
+    "files": [
+      "out/**",
+      "build/Release/splained_audio.node",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "build/Release/*.node"
+    ],
+    "npmRebuild": false,
+    "publish": null,
+    "icon": "assets/icon.png",
+    "electronLanguages": [
+      "en",
+      "en-US"
+    ],
+    "mac": {
+      "category": "public.app-category.music",
+      "target": [
+        "zip"
+      ],
+      "artifactName": "SPLained-mac-${arch}.zip",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "minimumSystemVersion": "13.0",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "SPLained measures sound from your measurement mic and console feeds. Audio is analyzed live and never recorded."
+      }
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "artifactName": "SPLained-Setup.exe"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}

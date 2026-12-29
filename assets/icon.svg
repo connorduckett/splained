@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- A speech bubble of board tape: the spectrum, explained. One bar sticks up; that's the one to talk about. -->
+  <rect x="100" y="100" width="824" height="824" rx="184" fill="#1c2024"/>
+  <path d="M236 252h552a44 44 0 0 1 44 44v372a44 44 0 0 1-44 44H476L330 838V712h-94a44 44 0 0 1-44-44V296a44 44 0 0 1 44-44z" fill="#ece4cf"/>
+  <g fill="#1c2024">
+    <rect x="268" y="500" width="88" height="140"/>
+    <rect x="536" y="462" width="88" height="178"/>
+    <rect x="670" y="532" width="88" height="108"/>
+  </g>
+  <rect x="402" y="318" width="88" height="322" fill="#f07f1f"/>
+</svg>

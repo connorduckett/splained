@@ -1,0 +1,38 @@
+import { fftOf, hann } from "./fft.ts";
+import { dbfs } from "./spl.ts";
+
+export type CalCheck = { ok: true; offset: number; dbfs: number; freq: number } | { ok: false; why: string };
+
+/** Checks that a recording really is a steady calibrator tone, then works out dBFS -> dB SPL. */
+export function checkCalibrator(x: Float64Array, fs: number, level: number, freq: number): CalCheck {
+  const n = 16384, blocks: number[] = [];
+  let peak = 0, total = 0, tone = 0, found = 0;
+  for (const v of x) peak = Math.max(peak, Math.abs(v));
+  const re = new Float64Array(n), im = new Float64Array(n), w = hann(n), hz = fs / n, g = 2 / (n * n * 0.375);
+  for (let s = 0; s + n <= x.length; s += n / 2) {
+    for (let i = 0; i < n; i++) { re[i] = x[s + i] * w[i]; im[i] = 0; }
+    fftOf(n).forward(re, im);
+    let band = 0, all = 0, top = 0, topK = 0;
+    // Below 60 Hz is handling rumble, not a sign of the wrong signal.
+    for (let k = Math.ceil(60 / hz); k < n / 2; k++) {
+      const p = g * (re[k] ** 2 + im[k] ** 2), f = k * hz;
+      all += p;
+      if (p > top) { top = p; topK = k; }
+      if (f > freq * 0.89 && f < freq * 1.12) band += p;
+    }
+    const m = (k: number) => Math.log(re[k] ** 2 + im[k] ** 2 + 1e-30);
+    const l = m(topK - 1), c = m(topK), r = m(topK + 1);
+    found += (topK + (l - r) / (2 * (l - 2 * c + r) || 1)) * hz;
+    blocks.push(dbfs(band)); tone += band; total += all;
+  }
+  if (!blocks.length) return { ok: false, why: "Not enough audio arrived. Check that the interface is connected." };
+  found /= blocks.length;
+  const mean = dbfs(tone / blocks.length);
+  if (peak >= 0.99) return { ok: false, why: "The mic input is clipping. Turn the preamp down and try again." };
+  if (dbfs(total / blocks.length) < -75) return { ok: false, why: "Almost no signal on this input. Check the channel, the preamp gain and phantom power." };
+  if (Math.abs(found / freq - 1) > 0.05 || tone / total < 0.9)
+    return { ok: false, why: `No clean ${freq} Hz tone here. Seat the calibrator fully on the mic, switch it on, and check that this is the right input.` };
+  if (Math.max(...blocks) - Math.min(...blocks) > 0.4)
+    return { ok: false, why: "The tone isn't steady. Hold the calibrator still, or check its battery, and try again." };
+  return { ok: true, offset: level - mean, dbfs: mean, freq: found };
+}

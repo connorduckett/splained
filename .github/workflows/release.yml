@@ -1,0 +1,66 @@
+name: Build
+
+# Pushing a tag like v1.2.0 builds the Mac and Windows apps, tests them, and publishes a release.
+# SPLained's own updater then offers it. scripts/release.sh makes the tag.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, arch: arm64, app: dist/mac-arm64/SPLained.app/Contents/MacOS/SPLained }
+          - { os: macos-15-intel, arch: x64, app: dist/mac/SPLained.app/Contents/MacOS/SPLained }
+          - { os: windows-latest, arch: x64, app: dist/win-unpacked/SPLained.exe }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run native
+      - run: npm test
+      - run: npm run build
+      - run: npx electron-builder --${{ runner.os == 'Windows' && 'win' || 'mac' }} --${{ matrix.arch }}
+      - name: Check that the audio engine loads
+        run: node -e "console.log(require('./build/Release/splained_audio.node').devices().length, 'devices')"
+      - name: Drive the packaged app
+        run: node test/app.e2e.mjs shots
+        env: { SPLAINED_APP: "${{ matrix.app }}" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-${{ matrix.os }}", path: shots, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-${{ matrix.os }}
+          path: |
+            dist/SPLained-*.zip
+            dist/SPLained-Setup.exe
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/download-artifact@v4
+        with: { pattern: app-*, path: files, merge-multiple: true }
+      - name: Publish
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          v=$(node -p "require('./package.json').version")
+          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME doesn't match package.json ($v)"; exit 1; }
+          git fetch -f origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          git tag -l --format='%(contents:body)' "$GITHUB_REF_NAME" > notes.md
+          gh release create "$GITHUB_REF_NAME" files/* --title "SPLained $v" --notes-file notes.md --latest

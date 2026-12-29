@@ -1,0 +1,183 @@
+import { useEffect, useRef, useState } from "react";
+import { parseCorrection } from "../dsp/spectrum.ts";
+import { COLORS, deviceKey, type DeviceInfo, type Input } from "../shared.ts";
+import { Tape } from "./Meter.tsx";
+import { app, calibration, change, devices, engine, frame, say, setListen, setNoise, settings, update, useTick } from "./store.ts";
+
+const label = (d: DeviceInfo, all: DeviceInfo[]) => (new Set(all.map((x) => x.api)).size > 1 ? `${d.name} (${d.apiLabel})` : d.name);
+
+/** Every channel on a device with a live level, so you can tap the mic and see where it lands. */
+function Channels({ device, count, chosen, onPick, live }: { device: string; count: number; chosen: number[]; onPick: (c: number) => void; live: boolean }) {
+  useTick(live ? 15 : 1);
+  const hold = useRef<number[]>([]), p = frame?.peaks[device];
+  return (
+    <div className="channels" role="group" aria-label="Channel">
+      {Array.from({ length: count }, (_, c) => {
+        const now = p?.[c] ?? 0, v = (hold.current[c] = Math.max(now, (hold.current[c] ?? 0) * 0.85)), db = 20 * Math.log10(v + 1e-9);
+        return (
+          <button type="button" key={c} aria-pressed={chosen.includes(c)} aria-label={`Channel ${c + 1}`} onClick={() => onPick(c)}>
+            {live && <i style={{ height: `${Math.max(0, Math.min(100, ((db + 70) / 70) * 100))}%` }} />}<span>{c + 1}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function InputForm({ start, onDone }: { start: Input | null; onDone: () => void }) {
+  const s = settings.use(), list = devices.use().filter((d) => d.inputs > 0);
+  const first = list.find((d) => d.defaultInput) ?? list[0];
+  const [key, setKey] = useState(start ? deviceKey(start.api, start.device) : first ? deviceKey(first.api, first.name) : "");
+  const [channel, setChannel] = useState(start?.channel ?? 0), [kind, setKind] = useState<Input["kind"]>(start?.kind ?? (s.inputs.some((i) => i.kind === "mic") ? "line" : "mic"));
+  const [name, setName] = useState(start?.name ?? "");
+  const d = list.find((x) => deviceKey(x.api, x.name) === key);
+  useEffect(() => { if (d) setListen({ api: d.api, device: d.name }); return () => setListen(null); }, [key, !!d]);
+  const fallback = kind === "mic" ? "RTA mic" : "Console cue";
+  const save = () => {
+    if (!d) return;
+    const moved = start && (start.api !== d.api || start.device !== d.name || start.channel !== channel);
+    const color = start?.color ?? COLORS.find((c) => !s.inputs.some((i) => i.color === c)) ?? COLORS[s.inputs.length % COLORS.length];
+    const next: Input = { visible: true, nudge: 0, ...start, id: start?.id ?? crypto.randomUUID(), name: name.trim() || fallback, api: d.api, device: d.name, channel, kind, color };
+    if (moved || kind === "line") delete next.cal; // a calibration belongs to one mic on one preamp
+    const inputs = start ? s.inputs.map((i) => (i.id === start.id ? next : i)) : [...s.inputs, next], mics = inputs.filter((i) => i.kind === "mic");
+    const keep = (id: string | null) => (mics.some((i) => i.id === id) ? id : mics[0]?.id ?? null);
+    change({ inputs, splInput: keep(s.splInput), mic: keep(s.mic) });
+    onDone();
+  };
+  if (!list.length) return <p>No input devices found. Connect your interface, or open Dante Virtual Soundcard and start it, then press "Look for devices again".</p>;
+  return (
+    <form className="form" onSubmit={(e) => { e.preventDefault(); save(); }}>
+      <label>Device
+        <select value={key} onChange={(e) => { setKey(e.target.value); setChannel(0); }}>
+          {start && !d && <option value={key}>{start.device} (not connected)</option>}
+          {list.map((x) => <option key={deviceKey(x.api, x.name)} value={deviceKey(x.api, x.name)}>{label(x, list)}</option>)}
+        </select></label>
+      {d && <div><span className="label">Channel</span><Channels live device={key} count={d.inputs} chosen={[channel]} onPick={setChannel} /><p className="soft">Bars show live signal. Tap the mic or play the cue to find its channel.</p></div>}
+      <fieldset><legend>What's plugged in</legend>
+        <label className="check"><input type="radio" name="kind" checked={kind === "mic"} onChange={() => setKind("mic")} />A measurement mic</label>
+        <label className="check"><input type="radio" name="kind" checked={kind === "line"} onChange={() => setKind("line")} />A line signal, such as the console cue</label></fieldset>
+      <label>Name<input type="text" value={name} maxLength={28} placeholder={fallback} onChange={(e) => setName(e.target.value)} /></label>
+      <div className="row"><button type="submit" className="primary" disabled={!d}>{start ? "Save input" : "Add input"}</button><button type="button" onClick={onDone}>Cancel</button></div>
+    </form>
+  );
+}
+
+function Inputs({ adding }: { adding: boolean }) {
+  const s = settings.use(), [edit, setEdit] = useState<string | null>(adding || !s.inputs.length ? "new" : null);
+  const remove = (id: string) => {
+    const inputs = s.inputs.filter((i) => i.id !== id), mic = inputs.find((i) => i.kind === "mic")?.id ?? null;
+    change({ inputs, splInput: s.splInput === id ? mic : s.splInput, mic: s.mic === id ? mic : s.mic, ref: s.ref === id ? "noise" : s.ref });
+  };
+  return (
+    <section id="inputs">
+      <h2>Inputs</h2>
+      <p>Add everything you want to see: the measurement mic, and the console cue or any other feed.</p>
+      <ul className="list">
+        {s.inputs.map((i) => (
+          <li key={i.id}>
+            {edit === i.id ? <InputForm start={i} onDone={() => setEdit(null)} /> : <>
+              <Tape input={i} /><span className="soft grow">{i.kind === "mic" ? "Mic" : "Line"} on {i.device}, channel {i.channel + 1}</span>
+              <button onClick={() => setEdit(i.id)}>Edit</button><button onClick={() => remove(i.id)} aria-label={`Remove ${i.name}`}>Remove</button></>}
+          </li>
+        ))}
+      </ul>
+      {edit === "new" ? <InputForm start={null} onDone={() => setEdit(null)} /> : (
+        <div className="row"><button className="primary" onClick={() => setEdit("new")}>Add an input</button><button onClick={() => { setNoise({ on: false }); engine({ type: "rescan" }); }}>Look for devices again</button></div>)}
+    </section>
+  );
+}
+
+function Output() {
+  const s = settings.use(), list = devices.use().filter((d) => d.outputs > 0), o = s.output, d = o && list.find((x) => x.api === o.api && x.name === o.device);
+  const mic = s.inputs.find((i) => i.id === s.mic);
+  return (
+    <section id="output">
+      <h2>Noise output</h2>
+      <p>Where pink and white noise plays. Patch these outputs to a console channel or straight to the system processor.</p>
+      <div className="form">
+        <label>Device
+          <select value={o ? deviceKey(o.api, o.device) : ""} onChange={(e) => { setNoise({ on: false }); const x = list.find((y) => deviceKey(y.api, y.name) === e.target.value); change({ output: x ? { api: x.api, device: x.name, channels: [0] } : null }); }}>
+            <option value="">None</option>
+            {o && !d && <option value={deviceKey(o.api, o.device)}>{o.device} (not connected)</option>}
+            {list.map((x) => <option key={deviceKey(x.api, x.name)} value={deviceKey(x.api, x.name)}>{label(x, list)}</option>)}
+          </select></label>
+        {o && d && <div><span className="label">Outputs</span>
+          <Channels live={false} device="" count={d.outputs} chosen={o.channels} onPick={(c) => {
+            const has = o.channels.includes(c);
+            if (has && o.channels.length === 1) return;
+            setNoise({ on: false }); change({ output: { ...o, channels: has ? o.channels.filter((x) => x !== c) : [...o.channels, c].sort((a, b) => a - b) } });
+          }} /></div>}
+        {o && mic && (mic.device !== o.device || mic.api !== o.api) && <p className="soft">The mic and the noise are on different devices, so their clocks drift apart. SPLained follows the drift, but one device for both gives the steadiest phase.</p>}
+      </div>
+    </section>
+  );
+}
+
+function Calibrate() {
+  const s = settings.use(), c = calibration.use(), mics = s.inputs.filter((i) => i.kind === "mic");
+  const set = (id: string, p: Partial<Input>) => change({ inputs: s.inputs.map((i) => (i.id === id ? { ...i, ...p } : i)) });
+  const load = async (i: Input, f: File | undefined) => {
+    if (!f) return;
+    const points = f.size < 1e6 ? parseCorrection(await f.text()) : null;
+    if (!points) return say("That file doesn't have frequency and dB columns SPLained can read.");
+    set(i.id, { correction: { name: f.name, points } }); say(`Loaded ${points.length} correction points for ${i.name}.`);
+  };
+  return (
+    <section id="calibration">
+      <h2>Calibration</h2>
+      <p>Fit the calibrator over the mic, switch it on, and press Calibrate. Do it again whenever the preamp gain changes.</p>
+      {!mics.length && <p className="soft">Add a measurement mic first.</p>}
+      <div className="row"><span className="label" id="cal-level">Calibrator level</span>
+        <div className="group" role="group" aria-labelledby="cal-level">{[94, 104, 114].map((v) => <button key={v} aria-pressed={s.calLevel === v} onClick={() => change({ calLevel: v })}>{v} dB</button>)}</div>
+        <span className="soft">at 1 kHz</span></div>
+      <ul className="list">
+        {mics.map((i) => {
+          const mine = c?.input === i.id ? c : null;
+          return (
+            <li key={i.id} className="stack">
+              <div className="row wide"><Tape input={i} />
+                <span className="soft grow">{i.cal ? `Calibrated ${new Date(i.cal.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })} at ${i.cal.level} dB` : "Not calibrated"}</span>
+                {i.cal && !mine?.busy && <button onClick={() => { calibration.set(null); set(i.id, { cal: undefined }); }}>Clear</button>}
+                <button className="primary" disabled={c?.busy} onClick={() => { calibration.set({ input: i.id, busy: true, result: null }); engine({ type: "calibrate", input: i.id, level: s.calLevel }); }}>{mine?.busy ? "Listening…" : "Calibrate"}</button></div>
+              <div role="status">{mine?.busy && <div className="progress"><div /></div>}
+                {mine?.result && (mine.result.ok ? <p className="good">Done. The mic now reads {mine.result.cal!.level}.0 dB with the calibrator on.</p> : <p className="bad">{mine.result.why}</p>)}</div>
+              <div className="row"><span className="soft grow">{i.correction ? `Correction file: ${i.correction.name}. Applied to the graphs, not the SPL number.` : "Have the mic's correction file? Add it to flatten the graphs."}</span>
+                {i.correction ? <button onClick={() => set(i.id, { correction: undefined })}>Remove file</button> : <label className="button">Choose file<input type="file" accept=".txt,.cal,.csv,.frd" onChange={(e) => { load(i, e.target.files?.[0]); e.target.value = ""; }} /></label>}</div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function Updates() {
+  const s = settings.use(), u = update.use();
+  return (
+    <section id="updates">
+      <h2>Updates</h2>
+      <p>You have SPLained {app.version}.</p>
+      <div role="status">
+        {u.kind === "current" && <p className="good">That's the newest version.</p>}
+        {u.kind === "failed" && <p className="bad">{u.why}</p>}
+        {u.kind === "available" && <div className="offer"><h3>SPLained {u.version} is ready</h3>{u.notes && <p className="notes">{u.notes}</p>}<p className="soft">{(u.size / 1e6).toFixed(0)} MB. SPLained closes, replaces itself and reopens. Your settings stay.</p></div>}
+        {u.kind === "installing" && <div><p>{u.step} SPLained {u.version}{u.progress !== null ? `, ${Math.round(u.progress * 100)}%` : ""}</p><progress value={u.progress ?? undefined} max={1} /></div>}
+      </div>
+      <div className="row">
+        {u.kind === "available" ? <button className="primary" onClick={() => { setNoise({ on: false }); app.installUpdate(); }}>Download and install</button>
+          : <button className="primary" disabled={u.kind === "checking" || u.kind === "installing"} onClick={() => app.checkUpdate()}>{u.kind === "checking" ? "Checking…" : "Check for updates"}</button>}
+        <button onClick={() => app.openReleases()}>See all versions</button></div>
+      <label className="check"><input type="checkbox" checked={s.autoCheck} onChange={(e) => change({ autoCheck: e.target.checked })} />Look for updates when SPLained opens</label>
+    </section>
+  );
+}
+
+export function SettingsPage({ at }: { at: string | null }) {
+  useEffect(() => { if (at) document.getElementById(at)?.scrollIntoView(); }, [at]);
+  return (
+    <main className="settings">
+      <nav aria-label="Settings sections">{[["inputs", "Inputs"], ["output", "Noise output"], ["calibration", "Calibration"], ["updates", "Updates"]].map(([id, t]) => <button key={id} onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })}>{t}</button>)}</nav>
+      <div className="pages"><Inputs adding={at === "inputs"} /><Output /><Calibrate /><Updates /></div>
+    </main>
+  );
+}
