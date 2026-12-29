@@ -1,11 +1,12 @@
 import type { SplReading } from "./dsp/spl.ts";
+import type { Target } from "./dsp/target.ts";
 import type { DeviceInfo } from "./engine/native.ts";
 export type { DeviceInfo };
 
 const COLORS = ["#ffb454", "#62b6ff", "#b7d968", "#e58ad6", "#6fdccb", "#ff7f66", "#b69cff", "#f2e36b"];
 /** A color no other input is using. Past the hand-picked set, new hues are spread around the wheel. */
-export function freeColor(used: string[]) {
-  const pick = COLORS.find((c) => !used.includes(c));
+export function freeColor(used: string[], set = COLORS) {
+  const pick = set.find((c) => !used.includes(c));
   if (pick) return pick;
   for (let n = 0; ; n++) {
     const h = (n * 137.508 + 20) % 360, l = n % 2 ? 0.8 : 0.62;
@@ -23,7 +24,9 @@ export type Input = {
 export type Output = { api: string; device: string; channels: number[] };
 export type Weight = "A" | "C";
 export type Speed = "fast" | "slow";
-export type Trace = { id: string; name: string; color: string; visible: boolean; at: number; mag: number[]; phase: number[]; coh: number[] };
+export type Trace = { id: string; name: string; color: string; visible: boolean; at: number; mag: number[]; phase: number[]; coh: number[];
+  /** For an average, how many mic positions went into it. */
+  spots?: number };
 export type Panels = { spectrum: boolean; heat: boolean; response: boolean };
 export type Settings = {
   inputs: Input[]; output: Output | null; splInput: string | null;
@@ -32,6 +35,7 @@ export type Settings = {
   weight: Weight; speed: Speed;
   rta: { perOct: number; seconds: number };
   tf: { seconds: number; size: number | "auto"; smooth: number; normalize: boolean };
+  peakHold: boolean; target: Target;
   traces: Trace[]; calLevel: number; autoCheck: boolean;
   panels: Panels; heat: { input: string | null; seconds: number };
   /** The detached SPL window. transparency is 0 (solid) to 100 (only the number shows). */
@@ -40,6 +44,7 @@ export type Settings = {
 export const defaults: Settings = {
   inputs: [], output: null, splInput: null, ref: "noise", mic: null, weight: "A", speed: "slow",
   rta: { perOct: 12, seconds: 0.5 }, tf: { seconds: 4, size: "auto", smooth: 12, normalize: true },
+  peakHold: false, target: { kind: "flat", lows: 6, highs: -3 },
   traces: [], calLevel: 94, autoCheck: true,
   panels: { spectrum: true, heat: false, response: true }, heat: { input: null, seconds: 30 }, splWindow: { float: true, transparency: 25 },
 };
@@ -89,7 +94,7 @@ export function splBand(db: number): SplBand {
 export function upgrade(s: Partial<Settings> & { view?: string }): Settings {
   const { view, ...rest } = s;
   const panels = s.panels ?? (view ? { spectrum: view !== "response", heat: false, response: view !== "spectrum" } : defaults.panels);
-  return { ...defaults, ...rest, panels, rta: { ...defaults.rta, ...s.rta }, tf: { ...defaults.tf, ...s.tf }, heat: { ...defaults.heat, ...s.heat }, splWindow: { ...defaults.splWindow, ...s.splWindow } };
+  return { ...defaults, ...rest, panels, rta: { ...defaults.rta, ...s.rta }, tf: { ...defaults.tf, ...s.tf }, heat: { ...defaults.heat, ...s.heat }, target: { ...defaults.target, ...s.target }, splWindow: { ...defaults.splWindow, ...s.splWindow } };
 }
 
 export type UpdateState =

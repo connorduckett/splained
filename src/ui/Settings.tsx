@@ -3,6 +3,7 @@ import { parseCorrection } from "../dsp/spectrum.ts";
 import { deviceKey, freeColor, type DeviceInfo, type Input } from "../shared.ts";
 import { Tag } from "./Meter.tsx";
 import { forget } from "./heat.ts";
+import * as hold from "./hold.ts";
 import { app, calibration, change, detached, devices, engine, frame, say, setListen, setNoise, settings, update, useTick } from "./store.ts";
 
 const label = (d: DeviceInfo, all: DeviceInfo[]) => (new Set(all.map((x) => x.api)).size > 1 ? `${d.name} (${d.apiLabel})` : d.name);
@@ -39,7 +40,7 @@ function InputForm({ start, onDone }: { start: Input | null; onDone: () => void 
     const moved = start && (start.api !== d.api || start.device !== d.name || start.channel !== channel);
     const color = start?.color ?? freeColor(s.inputs.map((i) => i.color));
     const next: Input = { visible: true, nudge: 0, ...start, id: start?.id ?? crypto.randomUUID(), name: name.trim() || fallback, api: d.api, device: d.name, channel, kind, color };
-    if (moved) forget(start.id);
+    if (moved) { forget(start.id); hold.clear(start.id); }
     if (moved || kind === "line") delete next.cal; // a calibration belongs to one mic on one preamp
     const inputs = start ? s.inputs.map((i) => (i.id === start.id ? next : i)) : [...s.inputs, next], mics = inputs.filter((i) => i.kind === "mic");
     const keep = (id: string | null) => (mics.some((i) => i.id === id) ? id : mics[0]?.id ?? null);

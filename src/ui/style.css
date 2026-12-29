@@ -43,8 +43,11 @@ input[type="checkbox"], input[type="radio"] { width: 17px; height: 17px; accent-
 .tag { display: inline-flex; align-items: center; gap: 9px; min-width: 0; max-width: 100%; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tag i { flex: none; width: 5px; height: 18px; border-radius: 1px; }
 
-header { display: flex; align-items: center; gap: 28px; padding: 10px 16px; -webkit-app-region: drag; }
-header button { -webkit-app-region: no-drag; }
+header { display: flex; align-items: center; gap: 14px; padding: 10px 16px; -webkit-app-region: drag; }
+header button, header select { -webkit-app-region: no-drag; }
+header select { max-width: 190px; }
+h1 { margin-right: 8px; }
+.held[aria-pressed="true"] { background: var(--go); }
 .darwin header { padding-left: 92px; }
 h1 { font-size: 23px; font-weight: 800; font-stretch: 88%; letter-spacing: -0.01em; }
 h1 span { font-weight: 400; }
@@ -64,9 +67,15 @@ aside { background: var(--rack); border-left: 1px solid var(--rail); padding: 16
 .plot { flex: 1 0 150px; position: relative; }
 .plot canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .delay { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; padding-bottom: 6px; font-size: 14px; }
-.delay input { width: 76px; min-height: 28px; padding: 3px 8px; font-size: 14px; }
+.delay select { min-height: 28px; padding: 3px 6px; font-size: 14px; max-width: 170px; }
+.delay .button { color: var(--text); }
+.delay input[type="number"] { width: 58px; }
+.delay input[type="text"] { width: 76px; }
+.delay input { min-height: 28px; padding: 3px 8px; font-size: 14px; }
 .note { color: var(--go); margin-left: auto; }
-.traces { list-style: none; padding: 0 0 6px; display: flex; gap: 6px 20px; flex-wrap: wrap; font-size: 14px; }
+.traces { display: flex; align-items: flex-start; gap: 6px 20px; padding-bottom: 6px; font-size: 14px; }
+.traces > button, .traces > span { flex: none; margin-left: auto; }
+.traces ul { list-style: none; padding: 0; display: flex; gap: 6px 20px; flex-wrap: wrap; max-height: 66px; overflow-y: auto; }
 .traces li { display: flex; align-items: center; gap: 7px; }
 .traces i { width: 16px; height: 3px; }
 .traces input[type="text"] { min-height: 26px; padding: 2px 7px; width: 158px; font-size: 14px; }

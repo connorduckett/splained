@@ -33,12 +33,14 @@ With Dante, use Dante Virtual Soundcard for the mic, cue and noise so everything
 
 ## Measure
 
-The buttons at the top show or hide each graph, in any combination.
+The buttons at the top show or hide each graph, in any combination. Drag across a graph to zoom in, or drag down to zoom the level. Pinch and sideways scroll work too, and a double-click zooms back out. **Pause** (or P) freezes the graphs while SPL keeps running.
 
 - **Level:** A or C weighting, Fast or Slow, Leq and C-weighted peak. Once the mic is calibrated the number is green, turns yellow at 85 and red at 93. Press **Max** beside it to restart the highest reading. **Detach SPL** puts the number in its own window, which can float over everything else with a see-through background (Settings > SPL window).
-- **Spectrum:** every input on one graph, from 1 octave to 1/24 octave. Calibrated mics read dB SPL and line inputs read dBFS, with 120 dB SPL lined up to 0 dBFS. Use Shift to line traces up.
+- **Spectrum:** every input on one graph, from 1 octave to 1/24 octave. Calibrated mics read dB SPL and line inputs read dBFS, with 120 dB SPL lined up to 0 dBFS. Use Shift to line traces up. **Peak hold** keeps the highest level each band has reached.
 - **Heat map:** one input's spectrum over the last 10 to 60 seconds, newest at the top. It lines up with the spectrum above it.
 - **Response:** compares what was sent with what the mic heard. Orange is a buildup and blue is a hole, relative to the average level. The dashed line is coherence: where it drops, reflections or noise are in the way and the curve there shouldn't be trusted. Save traces to compare mic positions or changes.
+  - **Averaging the room:** save a trace at each mic spot, tick the ones you want and press Average. Spots are level-matched first, and the shading then judges the average.
+  - **Target:** judge against flat, a house curve set with Lows and Highs, or a text file with frequency and dB columns.
 
 Noise always starts off, fades in over one second and is limited to -12 dBFS. **Esc stops it.** Start with the console fader down.
 

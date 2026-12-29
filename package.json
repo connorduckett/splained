@@ -32,7 +32,7 @@
     "demo": "npm run build && SPLAINED_SIM=1 electron .",
     "test": "vitest run",
     "icon": "electron scripts/icon.cjs",
-    "test:app": "npm run build && node test/app.e2e.mjs && node test/mixed.e2e.mjs"
+    "test:app": "npm run build && node test/app.e2e.mjs && node test/tools.e2e.mjs && node test/mixed.e2e.mjs"
   },
   "repository": {
     "type": "git",

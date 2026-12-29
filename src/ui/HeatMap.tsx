@@ -1,14 +1,15 @@
 import { useRef } from "react";
 import { PALETTE, ROW_MS, ROWS, track } from "./heat.ts";
 import { ScaleButtons, usesBothScales } from "./Spectrum.tsx";
-import { type Box, freqGrid, fx, hz, INK, Plot, readout, xf } from "./plot.tsx";
-import { change, frame, moveScale, scaleTop, settings } from "./store.ts";
-
-const SPAN = 60; // dB from black to white, starting 10 dB under the top of the spectrum's scale
+import { type Box, freqGrid, fx, hz, INK, Plot, readout } from "./plot.tsx";
+import { change, settings, shown } from "./store.ts";
+import { moveScale, scale } from "./zoom.ts";
 
 /** Level over time for one input: newest at the top, lined up with the spectrum above it. */
 export function HeatMap() {
-  const s = settings.use(), top = scaleTop.use() - 10;
+  const s = settings.use(), level = scale.use();
+  // Black to white covers most of the spectrum's scale, starting a little under its top.
+  const top = level.top - level.span / 8, SPAN = level.span * 0.75;
   const input = s.inputs.find((i) => i.id === s.heat.input) ?? s.inputs.find((i) => i.id === s.splInput) ?? s.inputs[0];
   const cache = useRef<{ canvas: HTMLCanvasElement; key: string; last: number } | null>(null);
   if (!input) return null;
@@ -21,14 +22,14 @@ export function HeatMap() {
           <select value={input.id} onChange={(e) => change({ heat: { ...s.heat, input: e.target.value } })}>{s.inputs.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</select></label>
         <label>Time
           <select value={s.heat.seconds} onChange={(e) => change({ heat: { ...s.heat, seconds: +e.target.value } })}>{[10, 30, 60].map((x) => <option key={x} value={x}>{x} seconds</option>)}</select></label>
-        <span className="heat-key"><span>{show(top - SPAN)}</span><i style={{ background: `linear-gradient(90deg, ${PALETTE.filter((_, i) => i % 51 === 0).map((c) => `rgb(${c})`).join(",")})` }} /><span>{show(top)} {units}</span></span>
+        <span className="heat-key"><span>{+show(top - SPAN).toFixed(0)}</span><i style={{ background: `linear-gradient(90deg, ${PALETTE.filter((_, i) => i % 51 === 0).map((c) => `rgb(${c})`).join(",")})` }} /><span>{+show(top).toFixed(0)} {units}</span></span>
         {!s.panels.spectrum && <ScaleButtons />}
       </div>
-      <Plot label={`Level of ${input.name} by frequency over the last ${s.heat.seconds} seconds`} onWheel={(d) => moveScale(d > 0 ? -2 : 2)} draw={(g, w, h, mouse) => {
-        const b: Box = { x: 46, y: 8, w: w - 46 - (usesBothScales(s) ? 50 : 16), h: h - 8 - 28 }, t = track(input.id), c = frame?.centres;
+      <Plot label={`Level of ${input.name} by frequency over the last ${s.heat.seconds} seconds`} draw={(g, w, h, mouse) => {
+        const b: Box = { x: 46, y: 8, w: w - 46 - (usesBothScales(s) ? 50 : 16), h: h - 8 - 28 }, t = track(input.id), c = shown?.centres;
         freqGrid(g, b, true);
         if (t && c && c.length === t.bands) {
-          const key = `${input.id}|${t.bands}|${top}|${shift}`;
+          const key = `${input.id}|${t.bands}|${top}|${SPAN}|${shift}`;
           let m = cache.current;
           if (!m || m.key !== key) {
             const canvas = document.createElement("canvas"); canvas.width = t.bands; canvas.height = ROWS;
@@ -45,7 +46,7 @@ export function HeatMap() {
             ctx.putImageData(line, 0, y);
           }
           m.last = t.last;
-          const half = 2 ** (0.5 / s.rta.perOct), x0 = fx(b, c[0] / half), x1 = fx(b, c[c.length - 1] * half);
+          const half = Math.sqrt(c[1] / c[0]), x0 = fx(b, c[0] / half), x1 = fx(b, c[c.length - 1] * half);
           const rows = Math.round((s.heat.seconds * 1000) / ROW_MS), px = b.h / rows, newest = ((t.last % ROWS) + ROWS) % ROWS;
           g.save(); g.beginPath(); g.rect(b.x, b.y, b.w, b.h); g.clip(); g.imageSmoothingEnabled = false;
           // The buffer is a loop and runs oldest to newest, so draw it flipped, in two pieces.
@@ -57,11 +58,12 @@ export function HeatMap() {
           if (mouse && mouse.x > b.x && mouse.x < b.x + b.w && mouse.y > b.y && mouse.y < b.y + b.h) {
             const k = Math.max(0, Math.min(t.bands - 1, Math.floor(((mouse.x - x0) / (x1 - x0)) * t.bands))), ago = Math.floor((mouse.y - b.y) / px);
             const v = t.rows[((((t.last - ago) % ROWS) + ROWS) % ROWS) * t.bands + k];
-            readout(g, b, fx(b, c[k]), [{ color: input.color, text: v < -200 ? "Nothing recorded yet" : `${(v + offset).toFixed(1)} ${units}, ${((ago * ROW_MS) / 1000).toFixed(1)} s ago` }], hz(xf(b, fx(b, c[k]))));
+            readout(g, b, Math.max(b.x, Math.min(b.x + b.w, fx(b, c[k]))), [{ color: input.color, text: v < -200 ? "Nothing recorded yet" : `${(v + offset).toFixed(1)} ${units}, ${((ago * ROW_MS) / 1000).toFixed(1)} s ago` }], hz(c[k]));
           }
         }
         g.font = '12px "Archivo Variable"'; g.fillStyle = INK.soft; g.textAlign = "right"; g.textBaseline = "middle";
         for (const f of [0, 0.5, 1]) g.fillText(f ? `${s.heat.seconds * f} s` : "now", b.x - 8, b.y + 6 + (b.h - 12) * f);
+        return [{ box: b, scroll: (up) => moveScale((up * level.span) / 40) }];
       }} />
     </section>
   );

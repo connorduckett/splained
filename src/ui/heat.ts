@@ -17,8 +17,9 @@ export function push(f: Frame, now = performance.now()) {
   for (const [id, v] of Object.entries(f.rta)) {
     let t = tracks.get(id);
     if (!t || t.bands !== v.length) tracks.set(id, (t = { bands: v.length, rows: new Float32Array(v.length * ROWS).fill(-300), last: slot - 1 }));
-    // A late frame fills the rows it missed, which keeps the time scale true.
-    for (let s = Math.max(t.last + 1, slot - ROWS + 1); s <= slot; s++) store(t, s % ROWS, v, f.offsets[id] ?? 0);
+    // A late frame fills the rows it missed, which keeps the time scale true. After a pause the gap stays blank.
+    const gap = slot - t.last > 10;
+    for (let s = Math.max(t.last + 1, slot - ROWS + 1); s <= slot; s++) if (gap && s < slot) t.rows.fill(-300, (s % ROWS) * t.bands, (s % ROWS + 1) * t.bands); else store(t, s % ROWS, v, f.offsets[id] ?? 0);
     t.last = Math.max(t.last, slot);
   }
 }

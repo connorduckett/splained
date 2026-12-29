@@ -6,6 +6,7 @@ import { dbfs, SplMeter, WeightingFilter, weightingDb } from "../src/dsp/spl.ts"
 import { bandCentres, correctionAt, parseCorrection, Rta } from "../src/dsp/spectrum.ts";
 import { findDelay, tfFreqs, Transfer } from "../src/dsp/transfer.ts";
 import { defaults, freeColor, splBand, upgrade } from "../src/shared.ts";
+import { houseDb, levelOver, spatialAverage, targetCurve } from "../src/dsp/target.ts";
 import { push, ROWS, track } from "../src/ui/heat.ts";
 import { type Eq, eqDb, Pink, Rng, Room } from "../src/engine/sim.ts";
 
@@ -194,5 +195,34 @@ describe("interface rules", () => {
     const t = track("m")!;
     for (let r = 20; r <= 24; r++) expect(t.rows[r % ROWS]).toBeCloseTo(-40, 3);
     expect(t.last).toBe(24);
+    push(f(-40, 0), 5000); // back from a pause: the gap is blank, not smeared
+    expect(t.rows[50]).toBe(-300); expect(t.rows[100]).toBeCloseTo(-40, 3);
+  });
+});
+
+describe("targets and spatial averaging", () => {
+  const curve = (db: (f: number) => number, coh = 1) => ({ mag: Array.from(tfFreqs, db), phase: Array.from(tfFreqs, () => 0), coh: Array.from(tfFreqs, () => coh) });
+  const at = (v: ArrayLike<number>, f: number) => v[Math.round(48 * Math.log2(f / 20))];
+  it("shapes a house curve", () => {
+    expect(houseDb(30, 6, -3)).toBeCloseTo(6); expect(houseDb(500, 6, -3)).toBeCloseTo(0); expect(houseDb(20000, 6, -3)).toBeCloseTo(-3);
+    for (const v of targetCurve({ kind: "flat", lows: 6, highs: -3 })) expect(v).toBe(0);
+  });
+  it("a system that matches the target shows no error at any volume", () => {
+    const t = targetCurve({ kind: "house", lows: 8, highs: -4 }), c = curve((f) => houseDb(f, 8, -4) - 23), o = levelOver(c, t);
+    c.mag.forEach((v, i) => expect(v - o - t[i]).toBeCloseTo(0, 6));
+  });
+  it("averages power, and a louder seat doesn't outvote the rest", () => {
+    const bump = (f: number) => (f > 1900 && f < 2100 ? 6 : 0), a = curve(bump), b = curve(() => 0), loud = curve((f) => bump(f) + 20);
+    const want = 10 * Math.log10((10 ** 0.6 + 1) / 2);
+    const rel = (v: ReturnType<typeof spatialAverage>) => at(v.mag, 2000) - at(v.mag, 500);
+    expect(rel(spatialAverage([a, b]))).toBeCloseTo(want, 0);
+    expect(rel(spatialAverage([loud, b]))).toBeCloseTo(rel(spatialAverage([a, b])), 6);
+  });
+  it("leans on coherent points, has no phase, and skips gaps", () => {
+    const good = curve(() => 0), bad = curve((f) => (f > 1900 && f < 2100 ? -20 : 0));
+    bad.coh = bad.coh.map((c, i) => (tfFreqs[i] > 1900 && tfFreqs[i] < 2100 ? 0.1 : c));
+    const v = spatialAverage([good, bad]);
+    expect(Math.abs(at(v.mag, 2000) - at(v.mag, 500))).toBeLessThan(0.5); expect(at(v.phase, 500)).toBeNaN();
+    good.mag[0] = bad.mag[0] = NaN; expect(spatialAverage([good, bad]).mag[0]).toBeNaN();
   });
 });

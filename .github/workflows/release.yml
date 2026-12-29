@@ -35,6 +35,9 @@ jobs:
       - name: Drive the packaged app
         run: node test/app.e2e.mjs shots
         env: { SPLAINED_APP: "${{ matrix.app }}" }
+      - name: Test the measuring tools
+        run: node test/tools.e2e.mjs shots
+        env: { SPLAINED_APP: "${{ matrix.app }}" }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "shots-${{ matrix.os }}", path: shots, if-no-files-found: ignore }

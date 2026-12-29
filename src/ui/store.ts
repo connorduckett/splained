@@ -1,19 +1,12 @@
+import { cell } from "./cell.ts";
 import * as heat from "./heat.ts";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import * as hold from "./hold.ts";
+import { useEffect, useState } from "react";
 import { type Bridge, type CalResult, defaults, type DeviceInfo, type Frame, type Noise, NOISE_START, type Settings, splBand, type SplView, type ToEngine, type UpdateState } from "../shared.ts";
 
 declare global { interface Window { splained: Bridge } }
 export const app = window.splained;
 
-/** A value outside React that components can subscribe to. */
-function cell<T>(value: T) {
-  const subs = new Set<() => void>();
-  return {
-    get: () => value,
-    set(v: T) { value = v; for (const f of subs) f(); },
-    use: () => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => value),
-  };
-}
 export const settings = cell<Settings>(defaults);
 export const devices = cell<DeviceInfo[]>([]);
 export const update = cell<UpdateState>({ kind: "idle" });
@@ -24,13 +17,14 @@ export const micDenied = cell(false);
 export const problems = cell<string[]>([]);
 /** Whether the SPL number is in its own window. */
 export const detached = cell(false);
-/** Top of the level scale, shared by the spectrum and the heat map. */
-export const scaleTop = cell(100);
-export const moveScale = (d: number) => scaleTop.set(Math.max(40, Math.min(140, scaleTop.get() + d)));
+/** Freezes the graphs. The SPL reading and any noise carry on. */
+export const paused = cell(false);
 const listen = cell<{ api: string; device: string } | null>(null);
 
 /** The newest measurement. Graphs read it on every animation frame without re-rendering React. */
 export let frame: Frame | null = null;
+/** What the graphs draw: the newest measurement, or the one they were paused on. */
+export let shown: Frame | null = null;
 export const history: { id: string | null; values: number[] } = { id: null, values: [] };
 
 const push = () => app.toEngine({ type: "settings", settings: settings.get(), listen: listen.get() });
@@ -74,7 +68,7 @@ export async function start() {
   app.onEngine((m) => {
     if (m.type === "frame") {
       frame = m;
-      heat.push(m);
+      if (!paused.get()) { shown = m; heat.push(m); hold.push(m); }
       if (m.problems.join() !== problems.get().join()) problems.set(m.problems);
       // The engine can stop the noise on its own, for example when the output is unplugged.
       const n = noise.get();
