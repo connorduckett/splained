@@ -16,15 +16,22 @@ const watch = () => { w.setDefaultTimeout(5000); w.on("pageerror", (e) => errors
 watch();
 const shot = async (n) => { if (shots) await w.screenshot({ path: join(shots, `${n}.png`) }); };
 const click = (name) => w.getByRole("button", { name, exact: true }).first().click();
-/** Every open graph must be usable at once, not pushed out of view. */
+/** Every open graph keeps a usable height and is in view. On a short screen the last ones may need scrolling to. */
 const allVisible = async (n) => {
-  const floor = (await w.locator("footer").boundingBox()).y, boxes = await w.locator(".graphs canvas").evaluateAll((c) => c.map((x) => x.getBoundingClientRect().toJSON()));
-  assert.equal(boxes.length, n);
-  for (const b of boxes) assert.ok(b.height >= 145 && b.bottom <= floor + 1, `graph off screen: ${JSON.stringify(b)}`);
+  const floor = (await w.locator("footer").boundingBox()).y, short = (await w.evaluate(() => innerHeight)) < 800, graphs = w.locator(".graphs canvas");
+  assert.equal(await graphs.count(), n);
+  for (let i = 0; i < n; i++) {
+    if (short) await graphs.nth(i).evaluate((c) => { const g = c.closest(".graphs"); g.scrollTop += c.getBoundingClientRect().bottom - g.getBoundingClientRect().bottom; });
+    const b = await graphs.nth(i).boundingBox();
+    assert.ok(b.height >= 145 && b.y + b.height <= floor + 1, `graph ${i + 1} can't be seen: ${JSON.stringify(b)}`);
+  }
+  if (short) await w.locator(".graphs").evaluate((g) => { g.scrollTop = 0; });
 };
 const saved = () => JSON.parse(readFileSync(join(data, "settings.json"), "utf8"));
 
 try {
+// SPLAINED_SIZE=1024x720 repeats the test on a small screen.
+if (process.env.SPLAINED_SIZE) await app.evaluate(({ BrowserWindow }, [x, y]) => BrowserWindow.getAllWindows()[0].setSize(x, y), process.env.SPLAINED_SIZE.split("x").map(Number));
 await w.getByText("Plug in your measurement mic").waitFor();
 await shot("1-first-run");
 await click("Set up the mic");
