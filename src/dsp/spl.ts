@@ -69,15 +69,16 @@ export class WeightingFilter {
 /** dB re full scale, where a full-scale sine reads 0 dBFS (AES17). */
 export const dbfs = (meanSquare: number) => 10 * Math.log10(Math.max(meanSquare * 2, 1e-20));
 
-export type WeightedLevels = { fast: number; slow: number; max: number; leq: number };
+export type WeightedLevels = { fast: number; slow: number; maxFast: number; maxSlow: number; leq: number };
 export type SplReading = { A: WeightedLevels; C: WeightedLevels; Z: WeightedLevels; peakC: number; seconds: number };
 
-/** Fast and Slow time weighting, Lmax (on the slow reading), session Leq and peak C, all in dBFS. */
+/** Fast and Slow time weighting, the highest of each, session Leq and peak C, all in dBFS. */
 export class SplMeter {
   private filters: WeightingFilter[];
   private fast = [0, 0, 0];
   private slow = [0, 0, 0];
-  private max = [0, 0, 0];
+  private maxFast = [0, 0, 0];
+  private maxSlow = [0, 0, 0];
   private sum = [0, 0, 0];
   private count = 0;
   private peak = 0;
@@ -98,7 +99,8 @@ export class SplMeter {
         this.slow[k] += (p - this.slow[k]) * this.ks;
         if (this.settle <= 0) {
           this.sum[k] += p;
-          if (this.slow[k] > this.max[k]) this.max[k] = this.slow[k];
+          if (this.fast[k] > this.maxFast[k]) this.maxFast[k] = this.fast[k];
+          if (this.slow[k] > this.maxSlow[k]) this.maxSlow[k] = this.slow[k];
           if (k === 1 && p > this.peak) this.peak = p;
         }
       }
@@ -106,10 +108,12 @@ export class SplMeter {
     }
   }
   /** Restarts Leq, max and peak. The live reading carries on. */
-  reset() { this.sum = [0, 0, 0]; this.max = [0, 0, 0]; this.count = 0; this.peak = 0; }
+  reset() { this.sum = [0, 0, 0]; this.resetMax(); this.count = 0; this.peak = 0; }
+  /** Restarts only the highest reading, from wherever the level is now. */
+  resetMax() { this.maxFast = [0, 0, 0]; this.maxSlow = [0, 0, 0]; }
   read(): SplReading {
     const at = (k: number): WeightedLevels => ({
-      fast: dbfs(this.fast[k]), slow: dbfs(this.slow[k]), max: dbfs(this.max[k]),
+      fast: dbfs(this.fast[k]), slow: dbfs(this.slow[k]), maxFast: dbfs(this.maxFast[k]), maxSlow: dbfs(this.maxSlow[k]),
       leq: dbfs(this.count ? this.sum[k] / this.count : 0),
     });
     // Peak is a sample value, not a mean square, so it takes the same reference without a crest factor.

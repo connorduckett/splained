@@ -1,7 +1,8 @@
 import { app, BrowserWindow, ipcMain, Menu, MessageChannelMain, shell, systemPreferences, utilityProcess } from "electron";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { defaults, type Settings } from "../shared.ts";
+import { defaults, type Settings, upgrade } from "../shared.ts";
+import { SplWindow } from "./splWindow.ts";
 import { Updater } from "./updater.ts";
 
 if (process.env.SPLAINED_DATA) app.setPath("userData", process.env.SPLAINED_DATA);
@@ -13,8 +14,7 @@ let settings: Settings = defaults, dirty = false, win: BrowserWindow | null = nu
 function load() {
   if (!existsSync(file())) return;
   try {
-    const s = JSON.parse(readFileSync(file(), "utf8"));
-    settings = { ...defaults, ...s, rta: { ...defaults.rta, ...s.rta }, tf: { ...defaults.tf, ...s.tf } };
+    settings = upgrade(JSON.parse(readFileSync(file(), "utf8")));
   } catch { renameSync(file(), file() + ".damaged"); }
 }
 function flush() {
@@ -39,6 +39,7 @@ function startEngine() {
   return child;
 }
 let engine: Electron.UtilityProcess | null = null;
+const spl = new SplWindow(() => win, () => settings.splWindow);
 
 function createWindow() {
   win = new BrowserWindow({
@@ -47,15 +48,15 @@ function createWindow() {
     webPreferences: { preload: join(__dirname, "preload.cjs"), additionalArguments: [`--app-version=${app.getVersion()}`], backgroundThrottling: false },
   });
   win.once("ready-to-show", () => win?.show());
-  win.webContents.on("did-finish-load", () => { const old = engine; engine = null; old?.kill(); engine = startEngine(); });
+  win.webContents.on("did-finish-load", () => { const old = engine; engine = null; old?.kill(); engine = startEngine(); spl.announce(); });
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   win.webContents.on("will-navigate", (e) => e.preventDefault());
-  win.on("closed", () => { win = null; engine?.kill(); engine = null; });
+  win.on("closed", () => { win = null; spl.close(); engine?.kill(); engine = null; });
   win.loadFile(join(__dirname, "ui/index.html"));
 }
 
 ipcMain.handle("load", () => settings);
-ipcMain.on("save", (_, s: Settings) => { settings = s; dirty = true; });
+ipcMain.on("save", (_, s: Settings) => { settings = s; dirty = true; spl.apply(); });
 ipcMain.handle("mic-access", async () => {
   if (process.platform === "darwin" && !process.env.SPLAINED_SIM) return (await systemPreferences.askForMediaAccess("microphone")) ? "granted" : "denied";
   return systemPreferences.getMediaAccessStatus?.("microphone") === "denied" ? "denied" : "granted";

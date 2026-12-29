@@ -27,10 +27,10 @@ export function Plot({ draw, label, onWheel }: { draw: Draw; label: string; onWh
     return () => cancelAnimationFrame(id);
   }, []);
   return (
-    <canvas ref={ref} role="img" aria-label={label} className="plot"
+    <div className="plot"><canvas ref={ref} role="img" aria-label={label}
       onMouseMove={(e) => { const b = e.currentTarget.getBoundingClientRect(); mouse.current = { x: e.clientX - b.x, y: e.clientY - b.y }; }}
       onMouseLeave={() => { mouse.current = null; }}
-      onWheel={onWheel && ((e) => onWheel(e.deltaY))} />
+      onWheel={onWheel && ((e) => onWheel(e.deltaY))} /></div>
   );
 }
 

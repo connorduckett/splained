@@ -1,10 +1,10 @@
 import type { Input } from "../shared.ts";
 import { INK, Plot } from "./plot.tsx";
-import { change, engine, frame, history, noise, setNoise, settings, useTick } from "./store.ts";
+import { app, change, detached, engine, frame, history, noise, resetMax, setNoise, settings, splView, useTick } from "./store.ts";
 import { NOISE_MAX, NOISE_MIN } from "../shared.ts";
 
-export const Tape = ({ input }: { input: Pick<Input, "name" | "color"> }) => (
-  <span className="tape" style={{ borderLeftColor: input.color }}>{input.name}</span>
+export const Tag = ({ input }: { input: Pick<Input, "name" | "color"> }) => (
+  <span className="tag"><i style={{ background: input.color }} />{input.name}</span>
 );
 export function Seg<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
   return <div className="group" role="group" aria-label={label}>{options.map(([v, t]) => <button key={v} aria-pressed={v === value} onClick={() => onChange(v)}>{t}</button>)}</div>;
@@ -12,7 +12,7 @@ export function Seg<T extends string>({ label, value, options, onChange }: { lab
 const span = (sec: number) => (sec < 60 ? `${Math.floor(sec)} s` : sec < 3600 ? `${Math.floor(sec / 60)} min` : `${Math.floor(sec / 3600)} h ${Math.floor((sec % 3600) / 60)} min`);
 
 export function Meter({ onCalibrate }: { onCalibrate: () => void }) {
-  const s = settings.use();
+  const s = settings.use(), out = detached.use(), view = splView();
   useTick(8);
   const input = s.inputs.find((i) => i.id === s.splInput), r = input && frame?.spl[input.id], mics = s.inputs.filter((i) => i.kind === "mic");
   if (!input) return null;
@@ -22,10 +22,13 @@ export function Meter({ onCalibrate }: { onCalibrate: () => void }) {
       <div className="meter-head">
         {mics.length > 1
           ? <select aria-label="Mic used for the level reading" value={input.id} onChange={(e) => change({ splInput: e.target.value })}>{mics.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</select>
-          : <Tape input={input} />}
-        <button className="small" onClick={() => { engine({ type: "resetSpl" }); history.values = []; }}>Reset</button>
+          : <Tag input={input} />}
+        <button className="small" onClick={() => { engine({ type: "resetSpl" }); history.values = []; }}>Reset all</button>
       </div>
-      <p className="big"><b>{n(w?.[s.speed])}</b><span>{input.cal ? `dB${s.weight}` : `dBFS ${s.weight}`}</span></p>
+      {out ? <div className="away"><p>The SPL number is in its own window.</p><button className="small" onClick={() => app.splWindow.open(false)}>Bring it back</button></div> : <>
+        <div className="big"><b className={view?.band ?? ""}>{view?.value}</b>
+          <div><button className="max" onClick={resetMax} title="Reset the max" aria-label={`Max ${view?.max}. Press to reset.`}>Max <strong>{view?.max}</strong></button><span>{view?.unit}</span></div></div>
+        <button className="small detach" onClick={() => app.splWindow.open(true)}>Detach SPL</button></>}
       {!input.cal && <p className="warn">Not calibrated, so this isn't a true SPL reading. <button className="link" onClick={onCalibrate}>Calibrate this mic</button></p>}
       <div className="pair">
         <Seg label="Weighting" value={s.weight} options={[["A", "A"], ["C", "C"]]} onChange={(weight) => { history.values = []; change({ weight }); }} />
@@ -33,7 +36,6 @@ export function Meter({ onCalibrate }: { onCalibrate: () => void }) {
       </div>
       <dl>
         <div><dt>Average (Leq){r ? ` over ${span(r.seconds)}` : ""}</dt><dd>{n(w?.leq)}</dd></div>
-        <div><dt>Loudest (slow)</dt><dd>{n(w?.max)}</dd></div>
         <div><dt>Peak, C-weighted</dt><dd>{n(r?.peakC)}</dd></div>
       </dl>
       <div className="trend">
@@ -62,7 +64,7 @@ export function Strips({ onAdd }: { onAdd: () => void }) {
           const z = frame?.spl[i.id]?.Z.fast ?? -200, pct = Math.max(0, Math.min(100, ((z + 80) / 80) * 100));
           return (
             <li key={i.id} className={i.visible ? "" : "off"}>
-              <label className="strip-name"><input type="checkbox" checked={i.visible} style={{ accentColor: i.color }} onChange={(e) => set(i.id, { visible: e.target.checked })} aria-label={`Show ${i.name} on the spectrum`} /><Tape input={i} /></label>
+              <label className="strip-name"><input type="checkbox" checked={i.visible} style={{ accentColor: i.color }} onChange={(e) => set(i.id, { visible: e.target.checked })} aria-label={`Show ${i.name} on the spectrum`} /><Tag input={i} /></label>
               <div className="bar" role="img" aria-label={`Level ${z < -150 ? "none" : z.toFixed(0) + " dBFS"}`}><div style={{ width: `${pct}%`, background: i.color }} /></div>
               <label className="nudge">Shift <input type="number" step={1} min={-60} max={60} value={i.nudge} onChange={(e) => set(i.id, { nudge: Math.max(-60, Math.min(60, +e.target.value || 0)) })} /> dB</label>
             </li>

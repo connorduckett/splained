@@ -10,6 +10,11 @@ ipcRenderer.on("engine-port", (e) => {
   port.onmessage = (m) => { for (const fn of listeners) fn(m.data); };
   for (const m of waiting.splice(0)) port.postMessage(m);
 });
+const on = <T,>(channel: string) => (fn: (v: T) => void) => {
+  const h = (_: unknown, v: T) => fn(v);
+  ipcRenderer.on(channel, h);
+  return () => { ipcRenderer.off(channel, h); };
+};
 const bridge: Bridge = {
   platform: process.platform,
   version: process.argv.find((a) => a.startsWith("--app-version="))?.slice(14) ?? "",
@@ -27,5 +32,12 @@ const bridge: Bridge = {
     return () => ipcRenderer.off("update", h);
   },
   openReleases: () => ipcRenderer.send("open-releases"),
+  splWindow: {
+    open: (v) => ipcRenderer.send("spl-open", v), onOpen: on("spl-opened"),
+    show: (v) => ipcRenderer.send("spl-show", v), onShow: on("spl-show"),
+    resetMax: () => ipcRenderer.send("spl-reset-max"), onResetMax: on("spl-reset-max"),
+    onTransparency: (fn) => { const off = on<number>("spl-transparency")(fn); ipcRenderer.send("spl-ready"); return off; },
+    resize: (w, h) => ipcRenderer.send("spl-resize", w, h),
+  },
 };
 contextBridge.exposeInMainWorld("splained", bridge);

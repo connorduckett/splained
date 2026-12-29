@@ -16,6 +16,12 @@ const watch = () => { w.setDefaultTimeout(5000); w.on("pageerror", (e) => errors
 watch();
 const shot = async (n) => { if (shots) await w.screenshot({ path: join(shots, `${n}.png`) }); };
 const click = (name) => w.getByRole("button", { name, exact: true }).first().click();
+/** Every open graph must be usable at once, not pushed out of view. */
+const allVisible = async (n) => {
+  const floor = (await w.locator("footer").boundingBox()).y, boxes = await w.locator(".graphs canvas").evaluateAll((c) => c.map((x) => x.getBoundingClientRect().toJSON()));
+  assert.equal(boxes.length, n);
+  for (const b of boxes) assert.ok(b.height >= 145 && b.bottom <= floor + 1, `graph off screen: ${JSON.stringify(b)}`);
+};
 const saved = () => JSON.parse(readFileSync(join(data, "settings.json"), "utf8"));
 
 try {
@@ -34,6 +40,7 @@ await click("Back to measuring");
 await w.waitForTimeout(6000);
 await shot("3b-calibrated-view");
 const big = parseFloat(await w.locator(".big b").innerText());
+assert.equal(await w.locator(".big b").getAttribute("class"), "over", "94 dB is red");
 assert.ok(Math.abs(big - 94) < 0.15, `calibrator should read 94.0 dBA, got ${big}`);
 
 // Moving the mic to another channel must drop the old calibration.
@@ -57,17 +64,45 @@ const t = saved().traces[0], at = (f) => t.mag[Math.round(48 * Math.log2(f / 20)
 const rel = (f) => at(f) - at(700);
 assert.ok(Math.abs(rel(125) - 7) < 1.2, `125 Hz buildup should be about +7 dB, got ${rel(125).toFixed(1)}`);
 assert.ok(Math.abs(rel(2500) + 6) < 1.2, `2.5 kHz hole should be about -6 dB, got ${rel(2500).toFixed(1)}`);
-await click("Response");
-const box = await w.locator("canvas.plot").last().boundingBox();
+await click("Spectrum");
+const box = await w.locator(".graphs canvas").last().boundingBox();
 await w.mouse.move(box.x + box.width * 0.27, box.y + 90);
 await w.waitForTimeout(300);
 await shot("6-response");
-await click("Spectrum"); await w.waitForTimeout(400); await shot("7-spectrum");
-await w.keyboard.press("Escape");
+await click("Spectrum"); await click("Response"); await click("Heat map"); await w.waitForTimeout(400);
+const map = await w.locator(".graphs canvas").nth(1).boundingBox();
+await w.mouse.move(map.x + map.width * 0.6, map.y + 60); await w.waitForTimeout(200); await shot("7-spectrum-heat"); await allVisible(2);
+await click("Response"); await w.waitForTimeout(400); await shot("7b-all-three"); await allVisible(3);
+// The detached SPL window: opens, follows the reading, resets the max, floats, fades, and comes back.
+const [pop] = await Promise.all([app.waitForEvent("window"), click("Detach SPL")]);
+pop.setDefaultTimeout(5000); pop.on("pageerror", (e) => errors.push(String(e)));
+await w.getByText("The SPL number is in its own window.").waitFor();
+await w.waitForTimeout(900);
+assert.match(await pop.locator("b").innerText(), /^-?\d+\.\d$/);
+const top = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().endsWith("#spl")).isAlwaysOnTop());
+assert.equal(await top(), true);
+if (shots) await pop.screenshot({ path: join(shots, "10-pop.png"), omitBackground: true });
+await click("Settings"); await click("SPL window");
+await w.getByLabel("Transparency").fill("80"); await w.getByLabel("Float on top of everything else").uncheck();
+await w.waitForTimeout(700); await shot("11-spl-settings");
+assert.ok((await w.locator("header").boundingBox()).y === 0, "header stays put");
+assert.equal(await top(), false);
+assert.match(await pop.locator("main").getAttribute("style"), /0\.2\)/);
+if (shots) await pop.screenshot({ path: join(shots, "12-pop-clear.png"), omitBackground: true });
+await click("Back to measuring");
+await w.keyboard.press("Escape"); await w.waitForTimeout(3000);
+const max = async () => parseFloat(await pop.locator(".max strong").innerText()), loud = await max();
+await pop.locator(".max").click(); await w.waitForTimeout(500);
+assert.ok((await max()) < loud - 3, `max should reset from ${loud}, got ${await max()}`);
+const size = await pop.evaluate(() => innerWidth), corner = await pop.locator(".grip").boundingBox();
+await pop.mouse.move(corner.x + 10, corner.y + 10); await pop.mouse.down(); await pop.mouse.move(corner.x + 90, corner.y + 40); await pop.mouse.up();
+await w.waitForTimeout(300); assert.ok((await pop.evaluate(() => innerWidth)) > size + 40, "corner resizes the window");
+await pop.getByRole("button", { name: /Put the SPL number back/ }).click();
+await w.locator(".big b").waitFor();
 await w.getByRole("button", { name: "Start noise" }).waitFor();
 
 // Smallest window, and a relaunch: settings persist and the noise stays off.
-await click("Both");
+await click("Heat map");
 await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1020, 680));
 await w.waitForTimeout(500); await shot("8-small");
 const wide = await w.evaluate(() => document.documentElement.scrollWidth > innerWidth);

@@ -40,12 +40,8 @@ input[type="checkbox"], input[type="radio"] { width: 17px; height: 17px; accent-
 [aria-pressed="true"]:not(.go) { background: var(--tape); color: var(--marker); }
 [aria-pressed="true"]:not(.go):hover { background: #fff9e8; }
 
-/* Input names: marker on board tape. */
-.tape {
-  display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  background: var(--tape); color: var(--marker); font: 15px/1.2 "Permanent Marker", cursive; padding: 4px 16px 4px 10px; border-left: 7px solid;
-  clip-path: polygon(0 0, 100% 0, calc(100% - 4px) 18%, 100% 36%, calc(100% - 5px) 55%, calc(100% - 1px) 76%, calc(100% - 4px) 100%, 0 100%);
-}
+.tag { display: inline-flex; align-items: center; gap: 9px; min-width: 0; max-width: 100%; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag i { flex: none; width: 5px; height: 18px; border-radius: 1px; }
 
 header { display: flex; align-items: center; gap: 28px; padding: 10px 16px; -webkit-app-region: drag; }
 header button { -webkit-app-region: no-drag; }
@@ -56,15 +52,17 @@ header em { font-style: normal; margin-left: 10px; color: var(--marker); backgro
 .problem { background: #4a2a22; color: #ffe4dc; padding: 8px 16px; }
 .problem button { margin: 0 6px; background: #6a3d32; }
 
-.desk { flex: 1; min-height: 0; display: grid; grid-template-columns: 288px minmax(0, 1fr); border-top: 1px solid var(--rail); }
-aside { background: var(--rack); padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 24px; }
-.graphs { display: flex; flex-direction: column; min-height: 0; }
-.graph { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 10px 14px 4px; }
-.graph + .graph { border-top: 1px solid var(--rail); flex: 1.35; }
+.desk { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 288px; border-top: 1px solid var(--rail); }
+aside { background: var(--rack); border-left: 1px solid var(--rail); padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 24px; }
+.graphs { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
+.graph { flex: 1 0 0; display: flex; flex-direction: column; padding: 10px 14px 4px; }
+.graph + .graph { border-top: 1px solid var(--rail); }
+.graph[aria-label="Response"] { flex-grow: 1.35; }
 .graph-bar { display: flex; align-items: center; gap: 6px 16px; flex-wrap: wrap; padding-bottom: 6px; }
 .graph-bar label, .delay label { display: inline-flex; align-items: center; gap: 7px; color: var(--soft); font-size: 14px; }
 .graph-bar select { min-height: 28px; padding: 3px 6px; font-size: 14px; max-width: 170px; }
-.plot { flex: 1; width: 100%; min-height: 0; height: 0; display: block; }
+.plot { flex: 1 0 150px; position: relative; }
+.plot canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .delay { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; padding-bottom: 6px; font-size: 14px; }
 .delay input { width: 76px; min-height: 28px; padding: 3px 8px; font-size: 14px; }
 .note { color: var(--go); margin-left: auto; }
@@ -74,9 +72,34 @@ aside { background: var(--rack); padding: 16px; overflow-y: auto; display: flex;
 .traces input[type="text"] { min-height: 26px; padding: 2px 7px; width: 158px; font-size: 14px; }
 
 .meter-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-.big { display: flex; align-items: baseline; gap: 8px; margin: 10px 0 8px; line-height: 0.95; }
-.big b { font-size: 88px; font-weight: 640; font-stretch: 68%; letter-spacing: -0.02em; }
-.big span { font-size: 19px; color: var(--soft); }
+.big { display: flex; align-items: flex-end; gap: 10px; margin: 12px 0 10px; }
+.big b { font-size: 84px; line-height: 0.82; }
+.big b, .pop b { font-weight: 640; font-stretch: 68%; letter-spacing: -0.02em; }
+.big > div { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
+.big span { color: var(--soft); }
+b.ok { color: #5fd38a; } b.loud { color: #ffd84a; } b.over { color: #ff6257; }
+.max { min-height: 26px; padding: 2px 7px; font-size: 14px; color: var(--soft); font-weight: 450; }
+.max strong { color: var(--text); font-weight: 650; }
+.detach { margin-bottom: 12px; }
+.away { display: grid; gap: 10px; justify-items: start; padding: 14px 0; color: var(--soft); }
+.heat-key { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--soft); }
+.heat-key i { width: 110px; height: 9px; }
+
+/* The detached SPL window. Sizes follow the window. */
+.popped, .popped body { background: transparent; }
+.pop { height: 100dvh; container-type: size; display: flex; align-items: center; justify-content: center; gap: 3cqw; padding: 0 4cqw; border-radius: 10px; overflow: hidden; position: relative; -webkit-app-region: drag; user-select: none; }
+.pop b { font-size: min(76cqh, 34cqw); line-height: 1; }
+.pop-side { display: flex; flex-direction: column; align-items: flex-start; gap: 3cqh; font-size: max(12px, min(17cqh, 7cqw)); }
+.pop .max { font-size: 1em; min-height: 24px; padding: 0.1em 0.45em; }
+.pop button, .grip { -webkit-app-region: no-drag; }
+.see-through b, .see-through .pop-side span, .see-through .max { text-shadow: 0 0 3px #000, 0 0 8px #000c; }
+.see-through .max { background: #0008; }
+.pop-side span { color: var(--soft); } .see-through .pop-side span, .see-through .max { color: var(--text); }
+.pop-close { position: absolute; top: 5px; right: 5px; min-height: 24px; width: 24px; padding: 0; opacity: 0; }
+.pop:hover .pop-close, .pop-close:focus-visible { opacity: 1; }
+.grip { position: absolute; right: 0; bottom: 0; width: 22px; height: 22px; cursor: nwse-resize; opacity: 0; background: linear-gradient(135deg, transparent 55%, var(--soft) 55% 62%, transparent 62% 75%, var(--soft) 75% 82%, transparent 82%); }
+.pop:hover .grip { opacity: 1; }
+
 .warn { color: var(--go); font-size: 14px; margin-bottom: 10px; }
 .pair { display: flex; gap: 12px; }
 dl { margin-top: 16px; }
@@ -87,7 +110,7 @@ dd { font-size: 20px; font-weight: 600; font-stretch: 85%; }
 .trend .plot { height: 100%; }
 .strips ul { list-style: none; padding: 0; margin: 10px 0 14px; display: grid; gap: 14px; }
 .strip-name { display: flex; align-items: center; gap: 9px; min-width: 0; }
-.off .tape, .off .bar { opacity: 0.45; }
+.off .tag, .off .bar { opacity: 0.45; }
 .bar { height: 6px; background: #0d0f11; margin: 7px 0 5px 26px; }
 .bar div { height: 100%; }
 .nudge { margin-left: 26px; color: var(--soft); font-size: 14px; }

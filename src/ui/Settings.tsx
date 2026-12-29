@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { parseCorrection } from "../dsp/spectrum.ts";
-import { COLORS, deviceKey, type DeviceInfo, type Input } from "../shared.ts";
-import { Tape } from "./Meter.tsx";
-import { app, calibration, change, devices, engine, frame, say, setListen, setNoise, settings, update, useTick } from "./store.ts";
+import { deviceKey, freeColor, type DeviceInfo, type Input } from "../shared.ts";
+import { Tag } from "./Meter.tsx";
+import { forget } from "./heat.ts";
+import { app, calibration, change, detached, devices, engine, frame, say, setListen, setNoise, settings, update, useTick } from "./store.ts";
 
 const label = (d: DeviceInfo, all: DeviceInfo[]) => (new Set(all.map((x) => x.api)).size > 1 ? `${d.name} (${d.apiLabel})` : d.name);
 
@@ -36,8 +37,9 @@ function InputForm({ start, onDone }: { start: Input | null; onDone: () => void 
   const save = () => {
     if (!d) return;
     const moved = start && (start.api !== d.api || start.device !== d.name || start.channel !== channel);
-    const color = start?.color ?? COLORS.find((c) => !s.inputs.some((i) => i.color === c)) ?? COLORS[s.inputs.length % COLORS.length];
+    const color = start?.color ?? freeColor(s.inputs.map((i) => i.color));
     const next: Input = { visible: true, nudge: 0, ...start, id: start?.id ?? crypto.randomUUID(), name: name.trim() || fallback, api: d.api, device: d.name, channel, kind, color };
+    if (moved) forget(start.id);
     if (moved || kind === "line") delete next.cal; // a calibration belongs to one mic on one preamp
     const inputs = start ? s.inputs.map((i) => (i.id === start.id ? next : i)) : [...s.inputs, next], mics = inputs.filter((i) => i.kind === "mic");
     const keep = (id: string | null) => (mics.some((i) => i.id === id) ? id : mics[0]?.id ?? null);
@@ -76,7 +78,7 @@ function Inputs({ adding }: { adding: boolean }) {
         {s.inputs.map((i) => (
           <li key={i.id}>
             {edit === i.id ? <InputForm start={i} onDone={() => setEdit(null)} /> : <>
-              <Tape input={i} /><span className="soft grow">{i.kind === "mic" ? "Mic" : "Line"} on {i.device}, channel {i.channel + 1}</span>
+              <Tag input={i} /><span className="soft grow">{i.kind === "mic" ? "Mic" : "Line"} on {i.device}, channel {i.channel + 1}</span>
               <button onClick={() => setEdit(i.id)}>Edit</button><button onClick={() => remove(i.id)} aria-label={`Remove ${i.name}`}>Remove</button></>}
           </li>
         ))}
@@ -135,18 +137,33 @@ function Calibrate() {
           const mine = c?.input === i.id ? c : null;
           return (
             <li key={i.id} className="stack">
-              <div className="row wide"><Tape input={i} />
+              <div className="row wide"><Tag input={i} />
                 <span className="soft grow">{i.cal ? `Calibrated ${new Date(i.cal.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })} at ${i.cal.level} dB` : "Not calibrated"}</span>
                 {i.cal && !mine?.busy && <button onClick={() => { calibration.set(null); set(i.id, { cal: undefined }); }}>Clear</button>}
                 <button className="primary" disabled={c?.busy} onClick={() => { calibration.set({ input: i.id, busy: true, result: null }); engine({ type: "calibrate", input: i.id, level: s.calLevel }); }}>{mine?.busy ? "Listening…" : "Calibrate"}</button></div>
               <div role="status">{mine?.busy && <div className="progress"><div /></div>}
-                {mine?.result && (mine.result.ok ? <p className="good">Done. The mic now reads {mine.result.cal!.level}.0 dB with the calibrator on.</p> : <p className="bad">{mine.result.why}</p>)}</div>
+                {mine?.result && (mine.result.ok ? i.cal && <p className="good">Done. The mic now reads {mine.result.cal!.level}.0 dB with the calibrator on.</p> : <p className="bad">{mine.result.why}</p>)}</div>
               <div className="row"><span className="soft grow">{i.correction ? `Correction file: ${i.correction.name}. Applied to the graphs, not the SPL number.` : "Have the mic's correction file? Add it to flatten the graphs."}</span>
                 {i.correction ? <button onClick={() => set(i.id, { correction: undefined })}>Remove file</button> : <label className="button">Choose file<input type="file" accept=".txt,.cal,.csv,.frd" onChange={(e) => { load(i, e.target.files?.[0]); e.target.value = ""; }} /></label>}</div>
             </li>
           );
         })}
       </ul>
+    </section>
+  );
+}
+
+function SplWindowOptions() {
+  const s = settings.use(), out = detached.use(), o = s.splWindow, set = (p: Partial<typeof o>) => change({ splWindow: { ...o, ...p } });
+  return (
+    <section id="spl-window">
+      <h2>SPL window</h2>
+      <p>Shows only the SPL number, in a small window you can put anywhere. Drag it to move it, and drag its corner to resize it.</p>
+      <label className="check"><input type="checkbox" checked={o.float} onChange={(e) => set({ float: e.target.checked })} />Float on top of everything else</label>
+      <label className="level">Transparency
+        <input type="range" min={0} max={100} step={5} value={o.transparency} onChange={(e) => set({ transparency: +e.target.value })} aria-valuetext={`${o.transparency}%`} /><output>{o.transparency}%</output></label>
+      <p className="soft">This fades the background. The number itself stays solid.</p>
+      <div className="row"><button className="primary" disabled={!out && !s.splInput} onClick={() => app.splWindow.open(!out)}>{out ? "Close SPL window" : "Open SPL window"}</button></div>
     </section>
   );
 }
@@ -172,12 +189,18 @@ function Updates() {
   );
 }
 
+/** Scrolls only the page itself; scrollIntoView would drag the whole window with it. */
+function goTo(id: string, smooth: boolean) {
+  const el = document.getElementById(id), box = el?.parentElement;
+  if (el && box) box.scrollTo({ top: el.offsetTop - box.offsetTop - 28, behavior: smooth && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto" });
+}
+
 export function SettingsPage({ at }: { at: string | null }) {
-  useEffect(() => { if (at) document.getElementById(at)?.scrollIntoView(); }, [at]);
+  useEffect(() => { if (at) goTo(at, false); }, [at]);
   return (
     <main className="settings">
-      <nav aria-label="Settings sections">{[["inputs", "Inputs"], ["output", "Noise output"], ["calibration", "Calibration"], ["updates", "Updates"]].map(([id, t]) => <button key={id} onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })}>{t}</button>)}</nav>
-      <div className="pages"><Inputs adding={at === "inputs"} /><Output /><Calibrate /><Updates /></div>
+      <nav aria-label="Settings sections">{[["inputs", "Inputs"], ["output", "Noise output"], ["calibration", "Calibration"], ["spl-window", "SPL window"], ["updates", "Updates"]].map(([id, t]) => <button key={id} onClick={() => goTo(id, true)}>{t}</button>)}</nav>
+      <div className="pages"><Inputs adding={at === "inputs"} /><Output /><Calibrate /><SplWindowOptions /><Updates /></div>
     </main>
   );
 }

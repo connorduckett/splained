@@ -38,6 +38,7 @@ export class Engine {
         break;
       case "rescan": this.closeAll(); this.devices = []; this.sync(); break;
       case "resetSpl": for (const x of this.spl.values()) x.reset(); break;
+      case "resetMax": this.spl.get(m.input)?.resetMax(); break;
       case "resetTf": this.tf?.t.reset(); break;
       case "findDelay": this.locate(true); break;
       case "setDelay":
@@ -187,8 +188,8 @@ export class Engine {
 
   frame() {
     const byId = new Map(this.s.inputs.map((i) => [i.id, i]));
-    const rta: Record<string, Float32Array> = {}, spl: Record<string, ReturnType<SplMeter["read"]>> = {}, peaks: Record<string, Float32Array> = {};
-    for (const [id, r] of this.rta) { const i = byId.get(id)!; rta[id] = r.read(i.cal?.offset ?? 0, this.correction(i)?.rta); }
+    const rta: Record<string, Float32Array> = {}, offsets: Record<string, number> = {}, spl: Record<string, ReturnType<SplMeter["read"]>> = {}, peaks: Record<string, Float32Array> = {};
+    for (const [id, r] of this.rta) { const i = byId.get(id)!; offsets[id] = i.cal?.offset ?? 0; rta[id] = r.read(offsets[id], this.correction(i)?.rta); }
     for (const [id, m] of this.spl) spl[id] = m.read();
     for (const x of this.open) if (x.hasInput) peaks[x.key] = x.stream.peaks();
     const problems = [...new Set(this.failed)];
@@ -200,7 +201,7 @@ export class Engine {
       if (c) for (let i = 0; i < r.mag.length; i++) r.mag[i] -= c.tf[i];
       tf = { ...r, ready: this.tf.located && this.tf.t.ready, delayMs: this.tf.located ? (this.tf.t.delay / this.tf.fs) * 1000 : NaN, drift: this.tf.cross ? this.tf.t.driftPpm : null };
     }
-    this.send({ type: "frame", spl, rta, centres: Float32Array.from(this.centres), tf, noise: this.noise, peaks, problems });
+    this.send({ type: "frame", spl, rta, offsets, centres: Float32Array.from(this.centres), tf, noise: this.noise, peaks, problems });
   }
 
   private correction(i: Input) {

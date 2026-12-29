@@ -7,7 +7,7 @@ import { _electron } from "playwright-core";
 const data = mkdtempSync(join(tmpdir(), "splained-mixed-")), id = "m";
 writeFileSync(join(data, "settings.json"), JSON.stringify({
   inputs: [{ id, name: "USB mic", api: "sim", device: "Simulated second device", channel: 0, kind: "mic", color: "#ffb454", visible: true, nudge: 0 }],
-  output: { api: "sim", device: "Simulated interface", channels: [0] }, splInput: id, mic: id, ref: "noise", view: "response",
+  output: { api: "sim", device: "Simulated interface", channels: [0] }, splInput: id, mic: id, ref: "noise", panels: { spectrum: false, heat: false, response: true },
 }));
 const app = await _electron.launch({ args: ["."], env: { ...process.env, SPLAINED_SIM: "1", SPLAINED_DATA: data } }), w = await app.firstWindow();
 w.setDefaultTimeout(5000);

@@ -5,6 +5,8 @@ import { History } from "../src/dsp/history.ts";
 import { dbfs, SplMeter, WeightingFilter, weightingDb } from "../src/dsp/spl.ts";
 import { bandCentres, correctionAt, parseCorrection, Rta } from "../src/dsp/spectrum.ts";
 import { findDelay, tfFreqs, Transfer } from "../src/dsp/transfer.ts";
+import { defaults, freeColor, splBand, upgrade } from "../src/shared.ts";
+import { push, ROWS, track } from "../src/ui/heat.ts";
 import { type Eq, eqDb, Pink, Rng, Room } from "../src/engine/sim.ts";
 
 const FS = 48000;
@@ -164,4 +166,33 @@ describe("mic correction files", () => {
     expect(v[0]).toBe(-1); expect(v[1]).toBe(0); expect(v[2]).toBeCloseTo(1, 3); expect(v[3]).toBe(2);
   });
   it("rejects files with no data", () => expect(parseCorrection("hello\nworld")).toBeNull());
+});
+
+describe("interface rules", () => {
+  it("colors the SPL number at 85 and 93, by what's displayed", () => {
+    expect([60, 84.94, 84.96, 85, 92.94, 92.96, 93, 110].map(splBand)).toEqual(["ok", "ok", "loud", "loud", "loud", "over", "over", "over"]);
+  });
+  it("never repeats an input color", () => {
+    const used: string[] = [];
+    for (let i = 0; i < 40; i++) { const c = freeColor(used); expect(c).toMatch(/^#[0-9a-f]{6}$/); used.push(c); }
+    expect(new Set(used).size).toBe(40);
+  });
+  it("opens settings saved by version 1.0", () => {
+    expect(upgrade({ view: "response" }).panels).toEqual({ spectrum: false, heat: false, response: true });
+    expect(upgrade({ view: "both" })).toEqual(defaults);
+  });
+  it("resets the max without touching the average", () => {
+    const m = new SplMeter(FS);
+    m.process(sine(1000, 1, 3)); m.process(sine(1000, 0.1, 10)); const before = m.read();
+    expect(before.A.maxSlow).toBeGreaterThan(-1);
+    m.resetMax(); m.process(sine(1000, 0.1, 0.5)); const after = m.read();
+    expect(after.A.maxSlow).toBeLessThan(-19); expect(after.A.leq).toBeGreaterThan(-8); expect(after.seconds).toBeGreaterThan(before.seconds);
+  });
+  it("keeps heat map history on one scale through calibration, and fills late frames", () => {
+    const f = (v: number, off: number) => ({ rta: { m: Float32Array.of(v) }, offsets: { m: off } }) as never;
+    push(f(-40, 0), 1000); push(f(80, 120), 1200); // same sound before and after calibrating
+    const t = track("m")!;
+    for (let r = 20; r <= 24; r++) expect(t.rows[r % ROWS]).toBeCloseTo(-40, 3);
+    expect(t.last).toBe(24);
+  });
 });

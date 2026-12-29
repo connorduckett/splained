@@ -9,7 +9,6 @@
   "main": "out/main.cjs",
   "devDependencies": {
     "@fontsource-variable/archivo": "^6.0.1",
-    "@fontsource/permanent-marker": "^6.0.0",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

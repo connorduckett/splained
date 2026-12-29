@@ -1,13 +1,19 @@
-import { useState } from "react";
-import type { Input } from "../shared.ts";
+import type { Input, Settings } from "../shared.ts";
 import { type Box, freqGrid, fx, hz, INK, levelGrid, Plot, readout, xf } from "./plot.tsx";
-import { change, frame, settings } from "./store.ts";
+import { change, frame, moveScale, scaleTop, settings } from "./store.ts";
 
 const SPAN = 80;
+/** Calibrated and uncalibrated inputs together need a dB SPL scale and a dBFS one. */
+export const usesBothScales = (s: Settings) => s.inputs.some((i) => i.cal) && s.inputs.some((i) => !i.cal);
+export const ScaleButtons = () => (
+  <div className="group push" role="group" aria-label="Move the level scale">
+    <button className="small" onClick={() => moveScale(-10)} aria-label="Show quieter levels">Quieter</button>
+    <button className="small" onClick={() => moveScale(10)} aria-label="Show louder levels">Louder</button>
+  </div>
+);
 export function Spectrum() {
-  const s = settings.use(), [top, setTop] = useState(100);
+  const s = settings.use(), top = scaleTop.use();
   const shown = s.inputs.filter((i) => i.visible), spl = s.inputs.some((i) => i.cal), fs = s.inputs.some((i) => !i.cal);
-  const move = (d: number) => setTop((t) => Math.max(40, Math.min(140, t + d)));
   // dB SPL and dBFS share the graph: 120 dB SPL lines up with 0 dBFS.
   const value = (i: Input, v: number) => v + i.nudge + (i.cal ? 0 : 120);
   return (
@@ -22,12 +28,9 @@ export function Spectrum() {
           <select value={s.rta.seconds} onChange={(e) => change({ rta: { ...s.rta, seconds: +e.target.value } })}>
             <option value={0.125}>Fast</option><option value={0.5}>Half a second</option><option value={1}>1 second</option><option value={4}>4 seconds</option><option value={10}>10 seconds</option>
           </select></label>
-        <div className="group push" role="group" aria-label="Move the level scale">
-          <button className="small" onClick={() => move(-10)} aria-label="Show quieter levels">Quieter</button>
-          <button className="small" onClick={() => move(10)} aria-label="Show louder levels">Louder</button>
-        </div>
+        <ScaleButtons />
       </div>
-      <Plot label="Live spectrum of the visible inputs" onWheel={(d) => move(d > 0 ? -2 : 2)} draw={(g, w, h, mouse) => {
+      <Plot label="Live spectrum of the visible inputs" onWheel={(d) => moveScale(d > 0 ? -2 : 2)} draw={(g, w, h, mouse) => {
         const b: Box = { x: 46, y: 22, w: w - 46 - (spl && fs ? 50 : 16), h: h - 22 - 28 }, bottom = top - SPAN;
         const y = (v: number) => b.y + (b.h * (top - v)) / SPAN;
         freqGrid(g, b, true);

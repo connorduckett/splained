@@ -1,5 +1,6 @@
+import * as heat from "./heat.ts";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { type Bridge, type CalResult, defaults, type DeviceInfo, type Frame, type Noise, NOISE_START, type Settings, type ToEngine, type UpdateState } from "../shared.ts";
+import { type Bridge, type CalResult, defaults, type DeviceInfo, type Frame, type Noise, NOISE_START, type Settings, splBand, type SplView, type ToEngine, type UpdateState } from "../shared.ts";
 
 declare global { interface Window { splained: Bridge } }
 export const app = window.splained;
@@ -21,6 +22,11 @@ export const calibration = cell<{ input: string; busy: boolean; result: CalResul
 export const toast = cell<string | null>(null);
 export const micDenied = cell(false);
 export const problems = cell<string[]>([]);
+/** Whether the SPL number is in its own window. */
+export const detached = cell(false);
+/** Top of the level scale, shared by the spectrum and the heat map. */
+export const scaleTop = cell(100);
+export const moveScale = (d: number) => scaleTop.set(Math.max(40, Math.min(140, scaleTop.get() + d)));
 const listen = cell<{ api: string; device: string } | null>(null);
 
 /** The newest measurement. Graphs read it on every animation frame without re-rendering React. */
@@ -44,6 +50,22 @@ export function useTick(hz: number) {
   useEffect(() => { const t = setInterval(() => set((n) => n + 1), 1000 / hz); return () => clearInterval(t); }, [hz]);
 }
 
+/** The level reading as text, for the main window and the detached one. */
+export function splView(): SplView | null {
+  const s = settings.get(), i = s.inputs.find((x) => x.id === s.splInput);
+  if (!i) return null;
+  const w = frame?.spl[i.id]?.[s.weight], off = i.cal?.offset ?? 0;
+  const text = (v?: number) => (v === undefined || v < -150 ? "--" : (v + off).toFixed(1));
+  const now = w?.[s.speed];
+  return {
+    name: i.name, color: i.color, value: text(now), unit: i.cal ? `dB${s.weight}` : `dBFS ${s.weight}`,
+    max: text(s.speed === "fast" ? w?.maxFast : w?.maxSlow),
+    // The colors are dB SPL limits, so they mean nothing until the mic is calibrated.
+    band: i.cal && now !== undefined && now > -150 ? splBand(now + off) : null,
+  };
+}
+export function resetMax() { const id = settings.get().splInput; if (id) engine({ type: "resetMax", input: id }); }
+
 export async function start() {
   settings.set(await app.load());
   app.onUpdate((s) => update.set(s));
@@ -52,6 +74,7 @@ export async function start() {
   app.onEngine((m) => {
     if (m.type === "frame") {
       frame = m;
+      heat.push(m);
       if (m.problems.join() !== problems.get().join()) problems.set(m.problems);
       // The engine can stop the noise on its own, for example when the output is unplugged.
       const n = noise.get();
@@ -62,6 +85,9 @@ export async function start() {
       if (m.ok) change((s) => ({ inputs: s.inputs.map((i) => (i.id === m.input ? { ...i, cal: m.cal } : i)) }));
     } else if (m.type === "delay") say(m.ms === null ? "Couldn't find the reference in the mic. Raise the level or check the inputs." : `Delay set to ${m.ms.toFixed(2)} ms.`);
   });
+  app.splWindow.onOpen((on) => detached.set(on));
+  app.splWindow.onResetMax(resetMax);
+  setInterval(() => { const v = detached.get() && splView(); if (v) app.splWindow.show(v); }, 125);
   setInterval(() => {
     const id = settings.get().splInput, r = id ? frame?.spl[id] : null;
     if (history.id !== id) { history.id = id; history.values = []; }

@@ -2,7 +2,7 @@
 
 An SPL meter, multi-input RTA and system response analyzer for Mac and Windows.
 
-![SPLained showing a mic and console cue on the spectrum, with the system response below](docs/screenshot.png)
+![SPLained showing a mic and console cue on the spectrum, with the heat map and system response below](docs/screenshot.png)
 
 *Screenshot uses the built-in simulated rig.*
 
@@ -33,8 +33,11 @@ With Dante, use Dante Virtual Soundcard for the mic, cue and noise so everything
 
 ## Measure
 
-- **Level:** A or C weighting, Fast or Slow, Leq, loudest and C-weighted peak.
+The buttons at the top show or hide each graph, in any combination.
+
+- **Level:** A or C weighting, Fast or Slow, Leq and C-weighted peak. Once the mic is calibrated the number is green, turns yellow at 85 and red at 93. Press **Max** beside it to restart the highest reading. **Detach SPL** puts the number in its own window, which can float over everything else with a see-through background (Settings > SPL window).
 - **Spectrum:** every input on one graph, from 1 octave to 1/24 octave. Calibrated mics read dB SPL and line inputs read dBFS, with 120 dB SPL lined up to 0 dBFS. Use Shift to line traces up.
+- **Heat map:** one input's spectrum over the last 10 to 60 seconds, newest at the top. It lines up with the spectrum above it.
 - **Response:** compares what was sent with what the mic heard. Orange is a buildup and blue is a hole, relative to the average level. The dashed line is coherence: where it drops, reflections or noise are in the way and the curve there shouldn't be trusted. Save traces to compare mic positions or changes.
 
 Noise always starts off, fades in over one second and is limited to -12 dBFS. **Esc stops it.** Start with the console fader down.
