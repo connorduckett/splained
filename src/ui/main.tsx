@@ -10,7 +10,7 @@ import { SplPop } from "./SplPop.tsx";
 import { SettingsPage } from "./Settings.tsx";
 import { Spectrum } from "./Spectrum.tsx";
 import { freq, resetZoom, setFreq, useZoomed } from "./zoom.ts";
-import { app, change, micDenied, paused, problems, setNoise, settings, start, toast, update } from "./store.ts";
+import { app, change, detached, micDenied, paused, problems, setNoise, settings, start, toast, update } from "./store.ts";
 
 const PANELS: [keyof Panels, string][] = [["spectrum", "Spectrum"], ["heat", "Heat map"], ["response", "Response"]];
 
@@ -33,7 +33,10 @@ function App() {
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === "Escape") setNoise({ on: false });
       const typing = e.target instanceof HTMLElement && e.target.matches("input:not([type=checkbox], [type=range], [type=radio]), select");
-      if (e.key.toLowerCase() === "p" && !typing && !e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat) paused.set(!paused.get()); };
+      if (typing || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+      const key = e.key.toLowerCase();
+      if (key === "p") paused.set(!paused.get());
+      if (key === "e" && (detached.get() || settings.get().splInput)) app.splWindow.open(!detached.get()); };
     addEventListener("keydown", k); return () => removeEventListener("keydown", k);
   }, []);
   return (

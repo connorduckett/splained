@@ -25,10 +25,10 @@ export function Meter({ onCalibrate }: { onCalibrate: () => void }) {
           : <Tag input={input} />}
         <button className="small" onClick={() => { engine({ type: "resetSpl" }); history.values = []; }}>Reset all</button>
       </div>
-      {out ? <div className="away"><p>The SPL number is in its own window.</p><button className="small" onClick={() => app.splWindow.open(false)}>Bring it back</button></div> : <>
+      {out ? <div className="away"><p>The SPL number is in its own window.</p><button className="small" title="Press E" onClick={() => app.splWindow.open(false)}>Bring it back</button></div> : <>
         <div className="big"><b className={view?.band ?? ""}>{view?.value}</b>
           <div><button className="max" onClick={resetMax} title="Reset the max" aria-label={`Max ${view?.max}. Press to reset.`}>Max <strong>{view?.max}</strong></button><span>{view?.unit}</span></div></div>
-        <button className="small detach" onClick={() => app.splWindow.open(true)}>Detach SPL</button></>}
+        <button className="small detach" title="Press E" onClick={() => app.splWindow.open(true)}>Detach SPL</button></>}
       {!input.cal && <p className="warn">Not calibrated, so this isn't a true SPL reading. <button className="link" onClick={onCalibrate}>Calibrate this mic</button></p>}
       <div className="pair">
         <Seg label="Weighting" value={s.weight} options={[["A", "A"], ["C", "C"]]} onChange={(weight) => { history.values = []; change({ weight }); }} />

@@ -111,6 +111,12 @@ await w.waitForTimeout(300); assert.ok((await pop.evaluate(() => innerWidth)) > 
 await pop.getByRole("button", { name: /Put the SPL number back/ }).click();
 await w.locator(".big b").waitFor();
 await w.getByRole("button", { name: "Start noise" }).waitFor();
+// E detaches and brings it back, from either window, but not while typing a name.
+const away = w.getByText("The SPL number is in its own window."), press = async () => (await Promise.all([app.waitForEvent("window"), w.keyboard.press("e")]))[0];
+await press(); await away.waitFor(); await w.keyboard.press("e"); await w.locator(".big b").waitFor();
+const again = await press(); await away.waitFor(); await again.locator(".max").waitFor(); await again.keyboard.press("e").catch(() => {}); await w.locator(".big b").waitFor();
+const name = w.getByLabel("Trace name"), was = await name.inputValue(); await name.focus(); await w.keyboard.press("End"); await w.keyboard.press("e"); await w.waitForTimeout(500);
+assert.equal(await name.inputValue(), `${was}e`); assert.equal(app.windows().length, 1, "typing an e doesn't detach"); await name.blur();
 
 // Smallest window, and a relaunch: settings persist and the noise stays off.
 await click("Heat map");
