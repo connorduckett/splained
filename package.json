@@ -1,7 +1,7 @@
 {
   "name": "splained",
   "productName": "SPLained",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "SPL meter, multi-input RTA and transfer function analyzer for live sound.",
   "author": "Connor Duckett",
   "private": true,
