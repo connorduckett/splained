@@ -78,6 +78,14 @@ try {
   const cal = (await load()).inputs[0].cal; assert.equal(cal.level, 88.5); assert.equal(cal.weight, "A");
   await click("Back to measuring"); await w.waitForTimeout(500); await shot("typed-view");
   const now = parseFloat(await w.locator(".big b").innerText()); assert.equal(await w.locator(".big b").getAttribute("class"), "loud", "88.5 is yellow"); assert.ok(Math.abs(now - 88.5) < 0.6, `should read about 88.5, got ${now}`);
+
+  // A quiet room, set with the Return key: the number still takes.
+  await click("Stop noise"); await w.waitForTimeout(6000);
+  await click("Settings"); await click("Calibration"); await w.getByLabel("SPL now").fill("36.7"); await w.getByLabel("SPL now").press("Enter");
+  await w.getByText("Done. That sound now reads 36.7 dBA.").waitFor({ timeout: 15000 }); await w.getByText(/set in a quiet room/).waitFor(); await w.waitForTimeout(700);
+  const msg = await w.getByText("Done. That sound now reads 36.7 dBA.").boundingBox(), bar = await w.locator("footer").boundingBox(); assert.ok(msg.y > 60 && msg.y + msg.height <= bar.y, `the result is in view: ${JSON.stringify(msg)}`); await shot("typed-quiet");
+  const quiet = parseFloat((await w.locator(".live").innerText()).match(/-?\d+\.\d/)[0]); assert.ok(Math.abs(quiet - 36.7) < 3, `should read about 36.7, got ${quiet}`);
+  await click("Back to measuring"); await w.waitForTimeout(400); assert.equal(await w.locator(".big b").getAttribute("class"), "ok", "quiet is green"); await shot("quiet-view");
   assert.deepEqual(errors, []);
   await app.close(); console.log("Tools test passed");
 } catch (e) { await shot("failed").catch(() => {}); console.error(e, errors); await app.close().catch(() => {}); process.exit(1); }

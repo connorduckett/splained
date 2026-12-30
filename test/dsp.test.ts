@@ -150,9 +150,15 @@ describe("calibration", () => {
       expect(r.ok && r.offset).toBeCloseTo(85 - (-20 + weightingDb(w, 100)), 1);
     }
   });
-  it("won't match a typed reading to silence, clipping or a moving level", () => {
-    const make = (g: (t: number) => number) => Float64Array.from({ length: FS * 3.5 }, (_, i) => g(i / FS) * Math.sin((2 * Math.PI * 500 * i) / FS));
-    for (const g of [() => 0, () => 1, (t: number) => 0.01 * 4 ** t]) expect(checkReading(make(g), FS, 85, "A").ok).toBe(false);
+  const steady = (g: (t: number) => number) => Float64Array.from({ length: FS * 3.5 }, (_, i) => g(i / FS) * Math.sin((2 * Math.PI * 1000 * i) / FS));
+  it("won't match a typed reading to a dead or clipping input", () => {
+    for (const g of [() => 0, () => 1]) expect(checkReading(steady(g), FS, 85, "A").ok).toBe(false);
+  });
+  it("matches a quiet room or a moving level, with a warning", () => {
+    const quiet = checkReading(steady(() => 10 ** (-94 / 20)), FS, 36.7, "A");
+    expect(quiet.ok && quiet.offset).toBeCloseTo(130.7, 1); expect(quiet.ok && quiet.note).toMatch(/quiet room/);
+    const moving = checkReading(steady((t) => 0.005 * 3 ** t), FS, 85, "A"); expect(moving.ok && moving.note).toMatch(/moving/);
+    const good = checkReading(steady(() => 0.1), FS, 85, "A"); expect(good.ok && good.note).toBe(undefined);
   });
   const tone = (f: number, amp: number) => Float64Array.from(sine(f, amp, 3.2));
   it("turns a 114 dB calibrator tone into an offset", () => {

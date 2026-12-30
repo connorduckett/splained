@@ -225,7 +225,7 @@ export class Engine {
     c.hist.copy(c.hist.total - x.length, x);
     const r = c.weight ? checkReading(x, c.fs, c.level, c.weight) : checkCalibrator(x, c.fs, c.level, 1000);
     const m: CalResult = r.ok
-      ? { type: "calibrated", input: c.input.id, ok: true, dbfs: r.dbfs, cal: { offset: r.offset, at: this.now(), level: c.level, ...(c.weight ? { weight: c.weight } : {}) } }
+      ? { type: "calibrated", input: c.input.id, ok: true, dbfs: r.dbfs, ...("note" in r && r.note ? { note: r.note } : {}), cal: { offset: r.offset, at: this.now(), level: c.level, ...(c.weight ? { weight: c.weight } : {}) } }
       : { type: "calibrated", input: c.input.id, ok: false, why: r.why };
     this.send(m);
   }

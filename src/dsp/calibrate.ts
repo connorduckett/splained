@@ -37,9 +37,10 @@ export function checkCalibrator(x: Float64Array, fs: number, level: number, freq
   return { ok: true, offset: level - mean, dbfs: mean, freq: found };
 }
 
-export type ReadingCheck = { ok: true; offset: number; dbfs: number } | { ok: false; why: string };
+export type ReadingCheck = { ok: true; offset: number; dbfs: number; note?: string } | { ok: false; why: string };
 
-/** Matches the mic to a level read some other way, such as on a handheld meter, using whatever steady sound is playing. */
+/** Matches the mic to a level read some other way, such as on a handheld meter, using whatever is playing.
+ * The number is the user's call, so this only refuses a signal that can't be matched at all, and warns about a weak match. */
 export function checkReading(x: Float64Array, fs: number, level: number, weight: "A" | "C"): ReadingCheck {
   const f = new WeightingFilter(weight, fs), settle = Math.floor(fs / 2), seconds: number[] = [];
   let peak = 0, sum = 0, n = 0;
@@ -53,7 +54,8 @@ export function checkReading(x: Float64Array, fs: number, level: number, weight:
   if (!seconds.length) return { ok: false, why: "Not enough audio arrived. Check that the interface is connected." };
   if (peak >= 0.99) return { ok: false, why: "The mic input is clipping. Turn the preamp down and try again." };
   const mean = dbfs(seconds.reduce((a, b) => a + b, 0) / seconds.length), each = seconds.map(dbfs);
-  if (mean < -80) return { ok: false, why: "Almost no signal on this input. Check the channel, the preamp gain and phantom power." };
-  if (Math.max(...each) - Math.min(...each) > 3) return { ok: false, why: "The level is moving too much to match. Play something steady, such as pink noise, and try again." };
-  return { ok: true, offset: level - mean, dbfs: mean };
+  if (mean < -125) return { ok: false, why: "No signal at all on this input. Check the channel, the preamp gain and phantom power." };
+  const note = Math.max(...each) - Math.min(...each) > 3 ? "The sound was moving up and down, so this may be off by a few dB. Steady pink noise gives a closer match."
+    : level < 60 ? "This was set in a quiet room, where the mic's own noise can throw it off. For a closer match, set it again with pink noise at 75 dB or more." : undefined;
+  return { ok: true, offset: level - mean, dbfs: mean, ...(note ? { note } : {}) };
 }

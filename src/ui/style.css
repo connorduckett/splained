@@ -174,3 +174,4 @@ progress { width: 100%; accent-color: var(--go); }
 
 .inline { display: inline-flex; align-items: center; gap: 8px; }
 input.short { width: 84px; }
+.live { font-variant-numeric: tabular-nums; white-space: nowrap; }

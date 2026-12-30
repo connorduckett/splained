@@ -122,7 +122,16 @@ function Calibrate() {
   const [typed, setTyped] = useState(""), [weight, setWeight] = useState<"A" | "C">("A");
   const s = settings.use(), c = calibration.use(), mics = s.inputs.filter((i) => i.kind === "mic");
   const set = (id: string, p: Partial<Input>) => change({ inputs: s.inputs.map((i) => (i.id === id ? { ...i, ...p } : i)) });
-  const reading = s.calBy === "reading", level = parseFloat(typed), valid = !reading || (level >= 30 && level <= 140);
+  const reading = s.calBy === "reading", level = parseFloat(typed), valid = !reading || (level >= 20 && level <= 140);
+  useTick(4);
+  const row = useRef<HTMLLIElement>(null);
+  useEffect(() => { // The answer may be below the fold, so bring it up.
+    const li = row.current, box = li?.closest(".pages"), over = li && box ? li.getBoundingClientRect().bottom + 16 - box.getBoundingClientRect().bottom : 0;
+    if (c && over > 0) box!.scrollTop += over;
+  }, [c]);
+  const start = (i: Input) => { calibration.set({ input: i.id, busy: true, result: null }); engine({ type: "calibrate", input: i.id, ...(reading ? { level, weight } : { level: s.calLevel }) }); };
+  /** What the mic reads right now, so a change is there to see. */
+  const live = (i: Input) => { const v = frame?.spl[i.id]?.[weight].slow; return v === undefined || v < -150 ? "No signal" : `Reads ${(v + (i.cal?.offset ?? 0)).toFixed(1)} ${i.cal ? `dB${weight}` : `dBFS ${weight}`} now`; };
   const load = async (i: Input, f: File | undefined) => {
     if (!f) return;
     const points = f.size < 1e6 ? parseCorrection(await f.text()) : null;
@@ -138,9 +147,9 @@ function Calibrate() {
       <p>{reading ? "Play something steady, such as pink noise. Hold another SPL meter right beside the mic, type in what it reads, and press Set level. SPLained will only be as accurate as that number."
         : "Fit the calibrator over the mic, switch it on, and press Calibrate."} Do it again whenever the preamp gain changes.</p>
       {!mics.length && <p className="soft">Add a measurement mic first.</p>}
-      {reading ? <div className="row"><label className="inline">SPL now <input type="text" inputMode="decimal" className="short" value={typed} placeholder="85.0" onChange={(e) => setTyped(e.target.value)} /> dB</label>
+      {reading ? <div className="row"><label className="inline">SPL now <input type="text" inputMode="decimal" className="short" value={typed} placeholder="85.0" onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && valid && !c?.busy && mics.length === 1) start(mics[0]); }} /> dB</label>
         <div className="group" role="group" aria-label="Weighting of that reading">{(["A", "C"] as const).map((w) => <button key={w} aria-pressed={weight === w} onClick={() => setWeight(w)}>{w}</button>)}</div>
-        <span className="soft">{typed && !valid ? "Enter a level from 30 to 140 dB." : "Match the A or C setting on that meter, and set it to Slow."}</span></div>
+        <span className="soft">{typed && !valid ? "Enter a level from 20 to 140 dB." : "Match the A or C setting on that meter, and set it to Slow."}</span></div>
       : <div className="row"><span className="label" id="cal-level">Calibrator level</span>
         <div className="group" role="group" aria-labelledby="cal-level">{[94, 104, 114].map((v) => <button key={v} aria-pressed={s.calLevel === v} onClick={() => change({ calLevel: v })}>{v} dB</button>)}</div>
         <span className="soft">at 1 kHz</span></div>}
@@ -148,13 +157,14 @@ function Calibrate() {
         {mics.map((i) => {
           const mine = c?.input === i.id ? c : null;
           return (
-            <li key={i.id} className="stack">
+            <li key={i.id} className="stack" ref={mine ? row : undefined}>
               <div className="row wide"><Tag input={i} />
                 <span className="soft grow">{i.cal ? `${i.cal.weight ? "Level set" : "Calibrated"} ${new Date(i.cal.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })} at ${calText(i.cal)}` : "Not calibrated"}</span>
+                {reading && <strong className="live">{live(i)}</strong>}
                 {i.cal && !mine?.busy && <button onClick={() => { calibration.set(null); set(i.id, { cal: undefined }); }}>Clear</button>}
-                <button className="primary" disabled={c?.busy || !valid} onClick={() => { calibration.set({ input: i.id, busy: true, result: null }); engine({ type: "calibrate", input: i.id, ...(reading ? { level, weight } : { level: s.calLevel }) }); }}>{mine?.busy ? "Listening…" : reading ? "Set level" : "Calibrate"}</button></div>
+                <button className="primary" disabled={c?.busy || !valid} onClick={() => start(i)}>{mine?.busy ? "Listening…" : reading ? "Set level" : "Calibrate"}</button></div>
               <div role="status">{mine?.busy && <div className="progress"><div /></div>}
-                {mine?.result && (mine.result.ok ? i.cal && <p className="good">{mine.result.cal!.weight ? `Done. That sound now reads ${calText(mine.result.cal!)}.` : `Done. The mic now reads ${mine.result.cal!.level}.0 dB with the calibrator on.`}</p> : <p className="bad">{mine.result.why}</p>)}</div>
+                {mine?.result && (mine.result.ok ? i.cal && <p className="good">{mine.result.cal!.weight ? `Done. That sound now reads ${calText(mine.result.cal!)}.` : `Done. The mic now reads ${mine.result.cal!.level}.0 dB with the calibrator on.`}{mine.result.note && <span className="soft"> {mine.result.note}</span>}</p> : <p className="bad">{mine.result.why}</p>)}</div>
               <div className="row"><span className="soft grow">{i.correction ? `Correction file: ${i.correction.name}. Applied to the graphs, not the SPL number.` : "Have the mic's correction file? Add it to flatten the graphs."}</span>
                 {i.correction ? <button onClick={() => set(i.id, { correction: undefined })}>Remove file</button> : <label className="button">Choose file<input type="file" accept=".txt,.cal,.csv,.frd" onChange={(e) => { load(i, e.target.files?.[0]); e.target.value = ""; }} /></label>}</div>
             </li>

@@ -27,7 +27,7 @@ After that, update from **Settings > Updates**. SPLained downloads the new versi
 
 1. **Inputs.** Add the measurement mic, then the console cue or any other feed. The channel buttons show live signal, so tap the mic to find it.
 2. **Noise output.** Choose where pink and white noise plays.
-3. **Calibration.** Fit a 94, 104 or 114 dB, 1 kHz calibrator and press Calibrate. No calibrator? Choose **Type in the SPL**, play something steady, and enter what another meter reads beside the mic; it will only be as accurate as that reading. Redo it whenever the preamp gain changes. You can also load the mic's correction file (frequency and dB columns); it applies to the graphs, not the SPL number.
+3. **Calibration.** Fit a 94, 104 or 114 dB, 1 kHz calibrator and press Calibrate. No calibrator? Choose **Type in the SPL**, play something steady (pink noise at 75 dB or more matches best), and enter what another meter reads beside the mic; it will only be as accurate as that reading. Redo it whenever the preamp gain changes. You can also load the mic's correction file (frequency and dB columns); it applies to the graphs, not the SPL number.
 
 With Dante, use Dante Virtual Soundcard for the mic, cue and noise so everything shares one clock. On Windows, set DVS to ASIO mode and pick the ASIO device. Mixed devices work too: SPLained measures the clock drift between them and follows it.
 

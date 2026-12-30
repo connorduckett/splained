@@ -72,7 +72,7 @@ export type Frame = {
   peaks: Record<string, Float32Array>;
   problems: string[];
 };
-export type CalResult = { type: "calibrated"; input: string; ok: boolean; why?: string; cal?: Calibration; dbfs?: number };
+export type CalResult = { type: "calibrated"; input: string; ok: boolean; why?: string; /** Set, but worth knowing. */ note?: string; cal?: Calibration; dbfs?: number };
 export type FromEngine = Frame | CalResult | { type: "devices"; list: DeviceInfo[] } | { type: "delay"; ms: number | null };
 export type ToEngine =
   | { type: "settings"; settings: Settings; listen: { api: string; device: string } | null }
