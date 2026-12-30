@@ -18,6 +18,8 @@ const shot = async (n) => { if (shots) await w.screenshot({ path: join(shots, `t
 const load = () => w.evaluate(() => window.splained.load()), graph = (n) => w.locator(".graphs canvas").nth(n), pixels = (n) => graph(n).evaluate((c) => c.toDataURL());
 const range = () => w.getByLabel("Frequencies shown").evaluate((s) => s.selectedOptions[0].textContent);
 if (process.env.SPLAINED_SIZE) await app.evaluate(({ BrowserWindow }, [x, y]) => BrowserWindow.getAllWindows()[0].setSize(x, y), process.env.SPLAINED_SIZE.split("x").map(Number));
+// GitHub's Intel machine can stall for seconds, so wait for a change instead of guessing how long it takes.
+const until = async (what, ok, ms = 20000) => { for (const end = Date.now() + ms; !(await ok());) { assert.ok(Date.now() < end, what); await w.waitForTimeout(150); } };
 try {
   await click("Start noise"); await w.getByRole("slider").fill("-20");
   await w.getByLabel("Peak hold").check();
@@ -29,13 +31,13 @@ try {
   await w.waitForTimeout(1300);
   assert.equal(await pixels(0), a, "spectrum is frozen"); assert.equal(await pixels(1), b, "heat map is frozen");
   assert.notEqual(await w.locator("dt").first().innerText(), leq, "SPL keeps running");
-  await w.keyboard.press("p"); await w.getByRole("button", { name: "Pause", exact: true }).waitFor(); await w.waitForTimeout(300);
-  assert.notEqual(await pixels(0), a, "spectrum runs again");
+  await w.keyboard.press("p"); await w.getByRole("button", { name: "Pause", exact: true }).waitFor();
+  await until("spectrum runs again", async () => (await pixels(0)) !== a);
 
   // Drag across the spectrum: every graph zooms. Double-click comes back.
   const box = await graph(0).boundingBox(), x = (f) => box.x + 46 + ((box.width - 62) * Math.log(f / 20)) / Math.log(1000);
   await w.mouse.move(x(60), box.y + 40); await w.mouse.down(); await w.mouse.move(x(200), box.y + 45, { steps: 4 }); await w.mouse.move(x(400), box.y + 45, { steps: 4 }); await shot("dragging"); await w.mouse.up();
-  await w.waitForTimeout(300); assert.equal(await range(), "Zoomed in"); await shot("zoomed");
+  await until("dragging zooms in", async () => (await range()) === "Zoomed in"); await w.waitForTimeout(300); await shot("zoomed");
   await graph(0).dblclick({ position: { x: 300, y: 60 } }); assert.equal(await range(), "All frequencies");
   await w.getByLabel("Frequencies shown").selectOption({ label: "Lows, to 250 Hz" }); await click("Reset zoom"); assert.equal(await range(), "All frequencies");
 
@@ -43,8 +45,8 @@ try {
   await w.mouse.move(x(500), box.y + 40); await w.mouse.down(); await w.mouse.move(x(500) + 3, box.y + 100, { steps: 4 }); await w.mouse.up(); await w.waitForTimeout(200);
   assert.equal(await range(), "All frequencies"); await shot("zoomed-levels"); await click("Reset zoom");
   const wheel = (o) => graph(0).evaluate((c, o) => { const b = c.getBoundingClientRect(); c.dispatchEvent(new WheelEvent("wheel", { clientX: b.x + b.width / 2, clientY: b.y + 60, bubbles: true, cancelable: true, ...o })); }, o);
-  await wheel({ ctrlKey: true, deltaY: -60 }); await w.waitForTimeout(200); assert.equal(await range(), "Zoomed in");
-  const before = await pixels(2); await wheel({ deltaX: 200 }); await w.waitForTimeout(200); assert.notEqual(await pixels(2), before, "sideways scroll moves every graph");
+  await wheel({ ctrlKey: true, deltaY: -60 }); await until("pinching zooms in", async () => (await range()) === "Zoomed in");
+  const before = await pixels(2); await wheel({ deltaX: 200 }); await until("sideways scroll moves every graph", async () => (await pixels(2)) !== before);
   await click("Reset zoom"); assert.equal(await w.getByRole("button", { name: "Reset zoom" }).count(), 0);
 
   // Two spots, one average, then a target.
@@ -85,7 +87,7 @@ try {
   await w.getByText("Done. That sound now reads 36.7 dBA.").waitFor({ timeout: 15000 }); await w.getByText(/set in a quiet room/).waitFor(); await w.waitForTimeout(700);
   const msg = await w.getByText("Done. That sound now reads 36.7 dBA.").boundingBox(), bar = await w.locator("footer").boundingBox(); assert.ok(msg.y > 60 && msg.y + msg.height <= bar.y, `the result is in view: ${JSON.stringify(msg)}`); await shot("typed-quiet");
   const quiet = parseFloat((await w.locator(".live").innerText()).match(/-?\d+\.\d/)[0]); assert.ok(Math.abs(quiet - 36.7) < 3, `should read about 36.7, got ${quiet}`);
-  await click("Back to measuring"); await w.waitForTimeout(400); assert.equal(await w.locator(".big b").getAttribute("class"), "ok", "quiet is green"); await shot("quiet-view");
+  await click("Back to measuring"); await until("quiet is green", async () => (await w.locator(".big b").getAttribute("class")) === "ok"); await shot("quiet-view");
   assert.deepEqual(errors, []);
   await app.close(); console.log("Tools test passed");
 } catch (e) { await shot("failed").catch(() => {}); console.error(e, errors); await app.close().catch(() => {}); process.exit(1); }
