@@ -1,6 +1,6 @@
-import type { Input } from "../shared.ts";
+import type { Input, Weight } from "../shared.ts";
 import { INK, Plot } from "./plot.tsx";
-import { app, change, detached, engine, frame, history, noise, resetMax, setNoise, settings, splView, useTick } from "./store.ts";
+import { app, change, detached, engine, frame, history, noise, resetMax, setNoise, settings, splViews, useTick } from "./store.ts";
 import { NOISE_MAX, NOISE_MIN } from "../shared.ts";
 
 export const Tag = ({ input }: { input: Pick<Input, "name" | "color"> }) => (
@@ -11,41 +11,65 @@ export function Seg<T extends string>({ label, value, options, onChange }: { lab
 }
 const span = (sec: number) => (sec < 60 ? `${Math.floor(sec)} s` : sec < 3600 ? `${Math.floor(sec / 60)} min` : `${Math.floor(sec / 3600)} h ${Math.floor((sec % 3600) / 60)} min`);
 
+/** Shows or hides a mic's numbers. One always stays on. */
+const toggled = (ids: string[], id: string) => (ids.includes(id) ? (ids.length > 1 ? ids.filter((x) => x !== id) : ids) : [...ids, id]);
+
 export function Meter({ onCalibrate }: { onCalibrate: () => void }) {
-  const s = settings.use(), out = detached.use(), view = splView();
+  const s = settings.use(), out = detached.use(), views = splViews();
   useTick(8);
-  const input = s.inputs.find((i) => i.id === s.splInput), r = input && frame?.spl[input.id], mics = s.inputs.filter((i) => i.kind === "mic");
-  if (!input) return null;
-  const off = input.cal?.offset ?? 0, w = r?.[s.weight], n = (v?: number) => (v === undefined || v < -150 ? "--" : (v + off).toFixed(1));
+  const mics = s.inputs.filter((i) => i.kind === "mic"), on = s.inputs.filter((i) => s.splInputs.includes(i.id)), one = on.length === 1;
+  if (!on.length) return null;
+  // The more numbers there are, the smaller they get.
+  const size = views.length === 1 ? "" : views.length === 2 ? "two" : "many";
+  const controls = (
+    <div className="pair">
+        <Seg label="Weighting" value={s.weights.join("")} options={[["A", "A"], ["C", "C"], ["AC", "A + C"]]} onChange={(v) => change({ weights: [...v] as Weight[] })} />
+        <Seg label="Response speed" value={s.speed} options={[["fast", "Fast"], ["slow", "Slow"]]} onChange={(speed) => change({ speed })} />
+      </div>
+  );
   return (
     <section className="meter" aria-label="Sound level">
       <div className="meter-head">
-        {mics.length > 1
-          ? <select aria-label="Mic used for the level reading" value={input.id} onChange={(e) => change({ splInput: e.target.value })}>{mics.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</select>
-          : <Tag input={input} />}
-        <button className="small" onClick={() => { engine({ type: "resetSpl" }); history.values = []; }}>Reset all</button>
+        {one ? <Tag input={on[0]} /> : <h2>Sound level</h2>}
+        <button className="small" onClick={() => { engine({ type: "resetSpl" }); history.clear(); }}>Reset all</button>
       </div>
-      {out ? <div className="away"><p>The SPL number is in its own window.</p><button className="small" title="Press E" onClick={() => app.splWindow.open(false)}>Bring it back</button></div> : <>
-        <div className="big"><b className={view?.band ?? ""}>{view?.value}</b>
-          <div><button className="max" onClick={resetMax} title="Reset the max" aria-label={`Max ${view?.max}. Press to reset.`}>Max <strong>{view?.max}</strong></button><span>{view?.unit}</span></div></div>
-        <button className="small detach" title="Press E" onClick={() => app.splWindow.open(true)}>Detach SPL</button></>}
-      {!input.cal && <p className="warn">Not calibrated, so this isn't a true SPL reading. <button className="link" onClick={onCalibrate}>Calibrate this mic</button></p>}
-      <div className="pair">
-        <Seg label="Weighting" value={s.weight} options={[["A", "A"], ["C", "C"]]} onChange={(weight) => { history.values = []; change({ weight }); }} />
-        <Seg label="Response speed" value={s.speed} options={[["fast", "Fast"], ["slow", "Slow"]]} onChange={(speed) => change({ speed })} />
-      </div>
-      <dl>
-        <div><dt>Average (Leq){r ? ` over ${span(r.seconds)}` : ""}</dt><dd>{n(w?.leq)}</dd></div>
-        <div><dt>Peak, C-weighted</dt><dd>{n(r?.peakC)}</dd></div>
-      </dl>
+      {mics.length > 1 && <div className="mics" role="group" aria-label="Mics to show">
+        {mics.map((i) => <button key={i.id} className="small" aria-pressed={s.splInputs.includes(i.id)} onClick={() => change({ splInputs: toggled(s.splInputs, i.id) })}>{i.name}</button>)}</div>}
+      {mics.length > 1 && controls}
+      {out && <div className="away"><p>{views.length > 1 ? "The SPL numbers are" : "The SPL number is"} in {views.length > 1 ? "their" : "its"} own window.</p><button className="small" title="Press E" onClick={() => app.splWindow.open(false)}>Bring {views.length > 1 ? "them" : "it"} back</button></div>}
+      {on.map((i) => {
+        const r = frame?.spl[i.id], n = (v?: number) => (v === undefined || v < -150 ? "--" : (v + (i.cal?.offset ?? 0)).toFixed(1));
+        return (
+          <div key={i.id} className={one ? "mic" : "mic among"} role="group" aria-label={i.name}>
+            {!one && <Tag input={i} />}
+            {!out && <div className={!one && s.weights.length > 1 ? "nums side" : "nums"}>{views.filter((v) => v.input === i.id).map((v) => (
+              <div key={v.weight} className={`big ${size}`}><b className={v.band ?? ""}>{v.value}</b>
+                <div><button className="max" onClick={() => resetMax(v)} title="Reset the max" aria-label={`Max ${v.max} ${v.unit}. Press to reset.`}>Max <strong>{v.max}</strong></button><span>{v.unit}</span></div></div>))}</div>}
+            {!i.cal && <p className="warn">{one ? "Not calibrated, so this isn't a true SPL reading." : "Not calibrated."} <button className="link" onClick={onCalibrate}>Calibrate this mic</button></p>}
+            <dl>
+              <div><dt>{s.weights.length > 1 ? "Leq" : "Average (Leq)"}{r ? ` over ${span(r.seconds)}` : ""}</dt><dd>{s.weights.map((w) => <span key={w}>{n(r?.[w].leq)}{s.weights.length > 1 && <small>{w}</small>}</span>)}</dd></div>
+              <div><dt>Peak, C-weighted</dt><dd>{n(r?.peakC)}</dd></div>
+            </dl>
+          </div>
+        );
+      })}
+      {!out && <button className="small detach" title="Press E" onClick={() => app.splWindow.open(true)}>Detach SPL</button>}
+      {mics.length < 2 && controls}
       <div className="trend">
         <Plot label="Level over the last 10 minutes" draw={(g, wd, h) => {
-          const v = history.values.map((x) => x + off), hi = Math.ceil((Math.max(...v, -90 + off) + 3) / 10) * 10, lo = hi - 40;
+          // dB SPL and dBFS can't share this scale, so once a mic is calibrated only calibrated ones are drawn.
+          const from = on.some((i) => i.cal) ? on.filter((i) => i.cal) : on;
+          const lines = from.flatMap((i) => s.weights.map((w) => ({ color: i.color, dashed: w === "C" && s.weights.length > 1, v: (history.get(i.id)?.[w] ?? []).map((x) => x + (i.cal?.offset ?? 0)) })));
+          const floor = from.some((i) => i.cal) ? 30 : -90, hi = Math.ceil((lines.reduce((m, l) => l.v.reduce((a, b) => Math.max(a, b), m), floor) + 3) / 10) * 10, lo = hi - 40;
           g.font = '12px "Archivo Variable"'; g.fillStyle = INK.soft; g.textBaseline = "middle"; g.textAlign = "right";
           for (const y of [hi, hi - 20, lo]) { const py = 8 + ((h - 26) * (hi - y)) / 40; g.fillText(`${y}`, 28, py); g.strokeStyle = INK.grid; g.beginPath(); g.moveTo(34, py); g.lineTo(wd, py); g.stroke(); }
-          g.strokeStyle = input.color; g.lineWidth = 1.75; g.beginPath();
-          v.forEach((x, i) => g.lineTo(wd - ((v.length - 1 - i) * (wd - 34)) / 600, 8 + ((h - 26) * (hi - Math.max(lo, x))) / 40)); g.stroke();
+          for (const { color, dashed, v } of lines) {
+            g.strokeStyle = color; g.lineWidth = 1.75; g.setLineDash(dashed ? [4, 3] : []); g.beginPath();
+            v.forEach((x, i) => g.lineTo(wd - ((v.length - 1 - i) * (wd - 34)) / 600, 8 + ((h - 26) * (hi - Math.max(lo, x))) / 40)); g.stroke();
+          }
+          g.setLineDash([]);
           g.textAlign = "left"; g.fillStyle = INK.soft; g.fillText("10 min ago", 34, h - 7); g.textAlign = "right"; g.fillText("now", wd, h - 7);
+          if (s.weights.length > 1) { g.textAlign = "center"; g.fillText("dashed is C", (wd + 34) / 2, h - 7); }
         }} />
       </div>
     </section>

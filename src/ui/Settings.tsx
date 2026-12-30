@@ -26,6 +26,12 @@ function Channels({ device, count, chosen, onPick, live }: { device: string; cou
   );
 }
 
+/** Which mics' SPL is on show after the inputs change. A new mic joins in, and one always stays. */
+function shownMics(inputs: Input[], shown: string[]) {
+  const mics = inputs.filter((i) => i.kind === "mic").map((i) => i.id), keep = shown.filter((id) => mics.includes(id));
+  return keep.length ? keep : mics.slice(0, 1);
+}
+
 function InputForm({ start, onDone }: { start: Input | null; onDone: () => void }) {
   const s = settings.use(), list = devices.use().filter((d) => d.inputs > 0);
   const first = list.find((d) => d.defaultInput) ?? list[0];
@@ -44,7 +50,7 @@ function InputForm({ start, onDone }: { start: Input | null; onDone: () => void 
     if (moved || kind === "line") delete next.cal; // a calibration belongs to one mic on one preamp
     const inputs = start ? s.inputs.map((i) => (i.id === start.id ? next : i)) : [...s.inputs, next], mics = inputs.filter((i) => i.kind === "mic");
     const keep = (id: string | null) => (mics.some((i) => i.id === id) ? id : mics[0]?.id ?? null);
-    change({ inputs, splInput: keep(s.splInput), mic: keep(s.mic) });
+    change({ inputs, splInputs: shownMics(inputs, next.kind === "mic" && start?.kind !== "mic" ? [...s.splInputs, next.id] : s.splInputs), mic: keep(s.mic) });
     onDone();
   };
   if (!list.length) return <p>No input devices found. Connect your interface, or open Dante Virtual Soundcard and start it, then press "Look for devices again".</p>;
@@ -69,7 +75,7 @@ function Inputs({ adding }: { adding: boolean }) {
   const s = settings.use(), [edit, setEdit] = useState<string | null>(adding || !s.inputs.length ? "new" : null);
   const remove = (id: string) => {
     const inputs = s.inputs.filter((i) => i.id !== id), mic = inputs.find((i) => i.kind === "mic")?.id ?? null;
-    change({ inputs, splInput: s.splInput === id ? mic : s.splInput, mic: s.mic === id ? mic : s.mic, ref: s.ref === id ? "noise" : s.ref });
+    change({ inputs, splInputs: shownMics(inputs, s.splInputs), mic: s.mic === id ? mic : s.mic, ref: s.ref === id ? "noise" : s.ref });
   };
   return (
     <section id="inputs">
@@ -180,12 +186,12 @@ function SplWindowOptions() {
   return (
     <section id="spl-window">
       <h2>SPL window</h2>
-      <p>Shows only the SPL number, in a small window you can put anywhere. Drag it to move it, and drag its corner to resize it.</p>
+      <p>Shows only the SPL, in a small window you can put anywhere. Drag it to move it, and drag its corner to resize it.</p>
       <label className="check"><input type="checkbox" checked={o.float} onChange={(e) => set({ float: e.target.checked })} />Float on top of everything else</label>
       <label className="level">Transparency
         <input type="range" min={0} max={100} step={5} value={o.transparency} onChange={(e) => set({ transparency: +e.target.value })} aria-valuetext={`${o.transparency}%`} /><output>{o.transparency}%</output></label>
       <p className="soft">This fades the background. The number itself stays solid.</p>
-      <div className="row"><button className="primary" disabled={!out && !s.splInput} onClick={() => app.splWindow.open(!out)}>{out ? "Close SPL window" : "Open SPL window"}</button></div>
+      <div className="row"><button className="primary" disabled={!out && !s.splInputs.length} onClick={() => app.splWindow.open(!out)}>{out ? "Close SPL window" : "Open SPL window"}</button></div>
     </section>
   );
 }

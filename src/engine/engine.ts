@@ -38,7 +38,7 @@ export class Engine {
         break;
       case "rescan": this.closeAll(); this.devices = []; this.sync(); break;
       case "resetSpl": for (const x of this.spl.values()) x.reset(); break;
-      case "resetMax": this.spl.get(m.input)?.resetMax(); break;
+      case "resetMax": this.spl.get(m.input)?.resetMax(m.weight); break;
       case "resetTf": this.tf?.t.reset(); break;
       case "findDelay": this.locate(true); break;
       case "setDelay":

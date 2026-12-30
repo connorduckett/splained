@@ -110,7 +110,7 @@ export class SplMeter {
   /** Restarts Leq, max and peak. The live reading carries on. */
   reset() { this.sum = [0, 0, 0]; this.resetMax(); this.count = 0; this.peak = 0; }
   /** Restarts only the highest reading, from wherever the level is now. */
-  resetMax() { this.maxFast = [0, 0, 0]; this.maxSlow = [0, 0, 0]; }
+  resetMax(w?: Weighting) { ["A", "C", "Z"].forEach((k, i) => { if (!w || w === k) this.maxFast[i] = this.maxSlow[i] = 0; }); }
   read(): SplReading {
     const at = (k: number): WeightedLevels => ({
       fast: dbfs(this.fast[k]), slow: dbfs(this.slow[k]), maxFast: dbfs(this.maxFast[k]), maxSlow: dbfs(this.maxSlow[k]),

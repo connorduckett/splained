@@ -10,7 +10,7 @@ export function HeatMap() {
   const s = settings.use(), level = scale.use();
   // Black to white covers most of the spectrum's scale, starting a little under its top.
   const top = level.top - level.span / 8, SPAN = level.span * 0.75;
-  const input = s.inputs.find((i) => i.id === s.heat.input) ?? s.inputs.find((i) => i.id === s.splInput) ?? s.inputs[0];
+  const input = s.inputs.find((i) => i.id === s.heat.input) ?? s.inputs.find((i) => s.splInputs.includes(i.id)) ?? s.inputs[0];
   const cache = useRef<{ canvas: HTMLCanvasElement; key: string; last: number } | null>(null);
   if (!input) return null;
   const offset = input.nudge + (input.cal?.offset ?? 0), shift = offset + (input.cal ? 0 : 120), units = input.cal ? "dB SPL" : "dBFS", show = (v: number) => (input.cal ? v : v - 120);

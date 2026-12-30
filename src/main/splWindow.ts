@@ -13,7 +13,7 @@ export class SplWindow {
     const mine = (e: Electron.IpcMainEvent) => !!this.win && e.sender === this.win.webContents;
     ipcMain.on("spl-open", (_, on: boolean) => (on ? this.open() : this.close()));
     ipcMain.on("spl-show", (_, v) => this.win?.webContents.send("spl-show", v));
-    ipcMain.on("spl-reset-max", () => this.owner()?.webContents.send("spl-reset-max"));
+    ipcMain.on("spl-reset-max", (_, which) => this.owner()?.webContents.send("spl-reset-max", which));
     ipcMain.on("spl-ready", (e) => { if (mine(e)) this.apply(); });
     ipcMain.on("spl-resize", (e, w: number, h: number) => {
       if (!mine(e) || !Number.isFinite(w) || !Number.isFinite(h)) return;

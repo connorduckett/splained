@@ -31,10 +31,12 @@ export type Trace = { id: string; name: string; color: string; visible: boolean;
   spots?: number };
 export type Panels = { spectrum: boolean; heat: boolean; response: boolean };
 export type Settings = {
-  inputs: Input[]; output: Output | null; splInput: string | null;
+  inputs: Input[]; output: Output | null; 
+  /** The mics whose SPL is on show, and the weightings to show for each. Neither is ever empty while there is a mic. */
+  splInputs: string[]; weights: Weight[];
   /** "noise" or an input id. */
   ref: string; mic: string | null;
-  weight: Weight; speed: Speed;
+  speed: Speed;
   rta: { perOct: number; seconds: number };
   tf: { seconds: number; size: number | "auto"; smooth: number; normalize: boolean };
   peakHold: boolean; target: Target;
@@ -44,7 +46,7 @@ export type Settings = {
   splWindow: { float: boolean; transparency: number };
 };
 export const defaults: Settings = {
-  inputs: [], output: null, splInput: null, ref: "noise", mic: null, weight: "A", speed: "slow",
+  inputs: [], output: null, splInputs: [], weights: ["A"], ref: "noise", mic: null, speed: "slow",
   rta: { perOct: 12, seconds: 0.5 }, tf: { seconds: 4, size: "auto", smooth: 12, normalize: true },
   peakHold: false, target: { kind: "flat", lows: 6, highs: -3 },
   traces: [], calLevel: 94, calBy: "calibrator", autoCheck: true,
@@ -77,14 +79,14 @@ export type FromEngine = Frame | CalResult | { type: "devices"; list: DeviceInfo
 export type ToEngine =
   | { type: "settings"; settings: Settings; listen: { api: string; device: string } | null }
   | { type: "noise"; noise: Noise }
-  | { type: "rescan" } | { type: "resetSpl" } | { type: "resetMax"; input: string } | { type: "resetTf" } | { type: "findDelay" }
+  | { type: "rescan" } | { type: "resetSpl" } | { type: "resetMax"; input: string; weight: Weight } | { type: "resetTf" } | { type: "findDelay" }
   | { type: "setDelay"; ms: number }
   | { type: "calibrate"; input: string; level: number; weight?: "A" | "C" };
 
 export const deviceKey = (api: string, device: string) => `${api}|${device}`;
 
-/** What the SPL number shows, in the main window and in its own. */
-export type SplView = { name: string; color: string; value: string; unit: string; max: string; band: SplBand | null };
+/** One SPL number, as shown in the main window and the detached one. */
+export type SplView = { input: string; weight: Weight; name: string; color: string; value: string; unit: string; max: string; band: SplBand | null };
 export type SplBand = "ok" | "loud" | "over";
 /** Green below 85, yellow from 85, red from 93, judged on the number as displayed. */
 export function splBand(db: number): SplBand {
@@ -92,11 +94,12 @@ export function splBand(db: number): SplBand {
   return shown >= 93 ? "over" : shown >= 85 ? "loud" : "ok";
 }
 
-/** Settings saved by 1.0 had one "view" instead of separate panels. */
-export function upgrade(s: Partial<Settings> & { view?: string }): Settings {
-  const { view, ...rest } = s;
+/** 1.0 saved one "view" instead of separate panels, and up to 1.2 there was one SPL mic with one weighting. */
+export function upgrade(s: Partial<Settings> & { view?: string; splInput?: string | null; weight?: Weight }): Settings {
+  const { view, splInput, weight, ...rest } = s;
+  const splInputs = s.splInputs ?? (splInput ? [splInput] : []), weights = s.weights ?? (weight ? [weight] : defaults.weights);
   const panels = s.panels ?? (view ? { spectrum: view !== "response", heat: false, response: view !== "spectrum" } : defaults.panels);
-  return { ...defaults, ...rest, panels, rta: { ...defaults.rta, ...s.rta }, tf: { ...defaults.tf, ...s.tf }, heat: { ...defaults.heat, ...s.heat }, target: { ...defaults.target, ...s.target }, splWindow: { ...defaults.splWindow, ...s.splWindow } };
+  return { ...defaults, ...rest, panels, splInputs, weights, rta: { ...defaults.rta, ...s.rta }, tf: { ...defaults.tf, ...s.tf }, heat: { ...defaults.heat, ...s.heat }, target: { ...defaults.target, ...s.target }, splWindow: { ...defaults.splWindow, ...s.splWindow } };
 }
 
 export type UpdateState =
@@ -115,8 +118,8 @@ export type Bridge = {
   /** The detached SPL window. The main window feeds it, because that is where measurements arrive. */
   splWindow: {
     open(on: boolean): void; onOpen(fn: (on: boolean) => void): () => void;
-    show(v: SplView): void; onShow(fn: (v: SplView) => void): () => void;
-    resetMax(): void; onResetMax(fn: () => void): () => void;
+    show(v: SplView[]): void; onShow(fn: (v: SplView[]) => void): () => void;
+    resetMax(which: { input: string; weight: Weight }): void; onResetMax(fn: (which: { input: string; weight: Weight }) => void): () => void;
     onTransparency(fn: (t: number) => void): () => void;
     resize(w: number, h: number): void;
   };

@@ -2,7 +2,7 @@ import { cell } from "./cell.ts";
 import * as heat from "./heat.ts";
 import * as hold from "./hold.ts";
 import { useEffect, useState } from "react";
-import { type Bridge, type CalResult, defaults, type DeviceInfo, type Frame, type Noise, NOISE_START, type Settings, splBand, type SplView, type ToEngine, type UpdateState } from "../shared.ts";
+import { type Bridge, type CalResult, defaults, type DeviceInfo, type Frame, type Noise, NOISE_START, type Settings, splBand, type SplView, type ToEngine, type UpdateState, type Weight } from "../shared.ts";
 
 declare global { interface Window { splained: Bridge } }
 export const app = window.splained;
@@ -25,7 +25,8 @@ const listen = cell<{ api: string; device: string } | null>(null);
 export let frame: Frame | null = null;
 /** What the graphs draw: the newest measurement, or the one they were paused on. */
 export let shown: Frame | null = null;
-export const history: { id: string | null; values: number[] } = { id: null, values: [] };
+/** Slow levels once a second for the last 10 minutes, for every mic and weighting, in dBFS. */
+export const history = new Map<string, Record<Weight, number[]>>();
 
 const push = () => app.toEngine({ type: "settings", settings: settings.get(), listen: listen.get() });
 export function change(patch: Partial<Settings> | ((s: Settings) => Partial<Settings>)) {
@@ -44,21 +45,21 @@ export function useTick(hz: number) {
   useEffect(() => { const t = setInterval(() => set((n) => n + 1), 1000 / hz); return () => clearInterval(t); }, [hz]);
 }
 
-/** The level reading as text, for the main window and the detached one. */
-export function splView(): SplView | null {
-  const s = settings.get(), i = s.inputs.find((x) => x.id === s.splInput);
-  if (!i) return null;
-  const w = frame?.spl[i.id]?.[s.weight], off = i.cal?.offset ?? 0;
-  const text = (v?: number) => (v === undefined || v < -150 ? "--" : (v + off).toFixed(1));
-  const now = w?.[s.speed];
-  return {
-    name: i.name, color: i.color, value: text(now), unit: i.cal ? `dB${s.weight}` : `dBFS ${s.weight}`,
-    max: text(s.speed === "fast" ? w?.maxFast : w?.maxSlow),
-    // The colors are dB SPL limits, so they mean nothing until the mic is calibrated.
-    band: i.cal && now !== undefined && now > -150 ? splBand(now + off) : null,
-  };
+/** Every SPL number on show, for the main window and the detached one. */
+export function splViews(): SplView[] {
+  const s = settings.get();
+  return s.inputs.filter((i) => s.splInputs.includes(i.id)).flatMap((i) => s.weights.map((weight) => {
+    const w = frame?.spl[i.id]?.[weight], off = i.cal?.offset ?? 0, now = w?.[s.speed];
+    const text = (v?: number) => (v === undefined || v < -150 ? "--" : (v + off).toFixed(1));
+    return {
+      input: i.id, weight, name: i.name, color: i.color, value: text(now), unit: i.cal ? `dB${weight}` : `dBFS ${weight}`,
+      max: text(s.speed === "fast" ? w?.maxFast : w?.maxSlow),
+      // The colors are dB SPL limits, so they mean nothing until the mic is calibrated.
+      band: i.cal && now !== undefined && now > -150 ? splBand(now + off) : null,
+    };
+  }));
 }
-export function resetMax() { const id = settings.get().splInput; if (id) engine({ type: "resetMax", input: id }); }
+export const resetMax = (which: { input: string; weight: Weight }) => engine({ type: "resetMax", input: which.input, weight: which.weight });
 
 export async function start() {
   settings.set(await app.load());
@@ -81,11 +82,16 @@ export async function start() {
   });
   app.splWindow.onOpen((on) => detached.set(on));
   app.splWindow.onResetMax(resetMax);
-  setInterval(() => { const v = detached.get() && splView(); if (v) app.splWindow.show(v); }, 125);
+  setInterval(() => { if (detached.get()) app.splWindow.show(splViews()); }, 125);
   setInterval(() => {
-    const id = settings.get().splInput, r = id ? frame?.spl[id] : null;
-    if (history.id !== id) { history.id = id; history.values = []; }
-    if (r) { history.values.push(r[settings.get().weight].slow); if (history.values.length > 600) history.values.shift(); }
+    const mics = settings.get().inputs.filter((i) => i.kind === "mic");
+    for (const id of history.keys()) if (!mics.some((i) => i.id === id)) history.delete(id);
+    for (const { id } of mics) {
+      const r = frame?.spl[id], h = history.get(id) ?? { A: [], C: [] };
+      if (!r) continue;
+      history.set(id, h);
+      for (const w of ["A", "C"] as const) { h[w].push(r[w].slow); if (h[w].length > 600) h[w].shift(); }
+    }
   }, 1000);
   if ((await app.micAccess()) === "denied") micDenied.set(true);
   push();

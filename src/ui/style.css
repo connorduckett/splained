@@ -84,6 +84,12 @@ aside { background: var(--rack); border-left: 1px solid var(--rail); padding: 16
 .big { display: flex; align-items: flex-end; gap: 10px; margin: 12px 0 10px; }
 .big b { font-size: 84px; line-height: 0.82; }
 .big b, .pop b { font-weight: 640; font-stretch: 68%; letter-spacing: -0.02em; }
+.big.two b { font-size: 64px; } .big.many b { font-size: 46px; } .big.many { margin: 8px 0; }
+.mics { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 12px; }
+.mics button { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.mic dl { margin: 6px 0 14px; }
+.among { border-top: 1px solid var(--rail); margin-top: 14px; padding-top: 12px; }
+.among dl { margin: 4px 0 0; } .among + .detach { margin-top: 16px; }
 .big > div { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
 .big span { color: var(--soft); }
 b.ok { color: #5fd38a; } b.loud { color: #ffd84a; } b.over { color: #ff6257; }
@@ -96,12 +102,18 @@ b.ok { color: #5fd38a; } b.loud { color: #ffd84a; } b.over { color: #ff6257; }
 
 /* The detached SPL window. Sizes follow the window. */
 .popped, .popped body { background: transparent; }
-.pop { height: 100dvh; container-type: size; display: flex; align-items: center; justify-content: center; gap: 3cqw; padding: 0 4cqw; border-radius: 10px; overflow: hidden; position: relative; -webkit-app-region: drag; user-select: none; }
-.pop b { font-size: min(76cqh, 34cqw); line-height: 1; }
-.pop-side { display: flex; flex-direction: column; align-items: flex-start; gap: 3cqh; font-size: max(12px, min(17cqh, 7cqw)); }
+.pop { height: 100dvh; display: grid; grid-auto-rows: minmax(0, 1fr); border-radius: 10px; overflow: hidden; position: relative; -webkit-app-region: drag; user-select: none; }
+.pop-cell { container-type: size; min-width: 0; }
+.pop-in { height: 100cqh; position: relative; display: flex; align-items: center; justify-content: center; gap: 3cqw; }
+.named .pop-in { justify-content: flex-start; padding: 21cqh 0 0 6cqw; }
+.pop-cell em { position: absolute; top: 7cqh; left: 6cqw; max-width: 84cqw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; font-weight: 600; font-size: max(11px, min(13cqh, 6.5cqw)); line-height: 1.2; border-left: 0.28em solid; padding-left: 0.45em; }
+.named .pop-side { font-size: max(11px, min(14cqh, 6.2cqw)); }
+.pop b { font-size: min(76cqh, 31cqw); line-height: 1; }
+.pop .named b { font-size: min(60cqh, 31cqw); }
+.pop-side { display: flex; flex-direction: column; align-items: flex-start; gap: 3cqh; font-size: max(12px, min(17cqh, 6.4cqw)); }
 .pop .max { font-size: 1em; min-height: 24px; padding: 0.1em 0.45em; }
 .pop button, .grip { -webkit-app-region: no-drag; }
-.see-through b, .see-through .pop-side span, .see-through .max { text-shadow: 0 0 3px #000, 0 0 8px #000c; }
+.see-through b, .see-through em, .see-through .pop-side span, .see-through .max { text-shadow: 0 0 3px #000, 0 0 8px #000c; }
 .see-through .max { background: #0008; }
 .pop-side span { color: var(--soft); } .see-through .pop-side span, .see-through .max { color: var(--text); }
 .pop-close { position: absolute; top: 5px; right: 5px; min-height: 24px; width: 24px; padding: 0; opacity: 0; }
@@ -110,11 +122,20 @@ b.ok { color: #5fd38a; } b.loud { color: #ffd84a; } b.over { color: #ff6257; }
 .pop:hover .grip { opacity: 1; }
 
 .warn { color: var(--go); font-size: 14px; margin-bottom: 10px; }
-.pair { display: flex; gap: 12px; }
+.pair { display: flex; flex-wrap: wrap; gap: 8px; }
+.pair button { padding: 7px 10px; }
+.mics + .pair { margin-top: 10px; }
+.pair + .mic:not(.among) { margin-top: 16px; }
+.nums.side { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.side .big { flex-direction: column; align-items: flex-start; gap: 9px; margin: 12px 0 8px; }
+.side .big b { font-size: 54px; }
+.side .big > div { flex-direction: row; align-items: center; }
+.side .max { padding: 2px 6px; margin-left: -1px; }
 dl { margin-top: 16px; }
 dl div { display: flex; justify-content: space-between; align-items: baseline; padding: 4px 0; }
 dt { color: var(--soft); font-size: 14px; }
-dd { font-size: 20px; font-weight: 600; font-stretch: 85%; }
+dd { font-size: 20px; font-weight: 600; font-stretch: 85%; display: flex; gap: 10px; white-space: nowrap; }
+dd small { font-size: 13px; font-weight: 450; color: var(--soft); margin-left: 3px; }
 .trend { height: 112px; margin-top: 12px; }
 .trend .plot { height: 100%; }
 .strips ul { list-style: none; padding: 0; margin: 10px 0 14px; display: grid; gap: 14px; }

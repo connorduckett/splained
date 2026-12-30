@@ -36,7 +36,7 @@ function App() {
       if (typing || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
       const key = e.key.toLowerCase();
       if (key === "p") paused.set(!paused.get());
-      if (key === "e" && (detached.get() || settings.get().splInput)) app.splWindow.open(!detached.get()); };
+      if (key === "e" && (detached.get() || settings.get().splInputs.length)) app.splWindow.open(!detached.get()); };
     addEventListener("keydown", k); return () => removeEventListener("keydown", k);
   }, []);
   return (

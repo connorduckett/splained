@@ -35,7 +35,7 @@ const bridge: Bridge = {
   splWindow: {
     open: (v) => ipcRenderer.send("spl-open", v), onOpen: on("spl-opened"),
     show: (v) => ipcRenderer.send("spl-show", v), onShow: on("spl-show"),
-    resetMax: () => ipcRenderer.send("spl-reset-max"), onResetMax: on("spl-reset-max"),
+    resetMax: (which) => ipcRenderer.send("spl-reset-max", which), onResetMax: on("spl-reset-max"),
     onTransparency: (fn) => { const off = on<number>("spl-transparency")(fn); ipcRenderer.send("spl-ready"); return off; },
     resize: (w, h) => ipcRenderer.send("spl-resize", w, h),
   },
