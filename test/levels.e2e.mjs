@@ -51,10 +51,11 @@ try {
     const over = await pop.evaluate(() => 0).then(() => wide(n)).then(() => pop.waitForFunction((n) => document.querySelectorAll(".pop-cell").length === n && document.querySelector("b").textContent === "108.8" && { over: [...document.querySelectorAll(".pop-side > *")].some((e) => e.getBoundingClientRect().right > e.closest(".pop-cell").getBoundingClientRect().right - 2) }, n, { polling: 5 })).then((h) => h.jsonValue());
     assert.equal(over.over, false, `${n} three-digit levels fit`);
   }
+  await until("the real levels are back", async () => (await pop.locator("b").first().innerText()) !== "108.8" && (await pop.locator(".pop-cell").count()) === 4);
   // Resetting one max leaves the other alone.
   await click("Stop noise"); const max = async (k) => parseFloat(await pop.locator(".max strong").nth(k).innerText()), was = [await max(0), await max(1)];
   await until("the level drops", async () => parseFloat(await pop.locator("b").first().innerText()) < was[0] - 6);
-  await pop.locator(".max").first().click(); await until("A's max resets", async () => (await max(0)) < was[0] - 3); assert.ok((await max(1)) >= was[1], "C's max stays");
+  await pop.locator(".max").first().click(); await until("A's max resets", async () => (await max(0)) < was[0] - 3); const c = await max(1); assert.ok(c >= was[1], `C's max stays (was ${was}, now ${c})`);
   await w.keyboard.press("e"); await until("back in the panel", async () => (await panel()).length === 4);
 
   // One mic always stays, and removing a mic tidies up.
