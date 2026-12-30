@@ -1,5 +1,5 @@
 import { fftOf, hann } from "./fft.ts";
-import { dbfs } from "./spl.ts";
+import { dbfs, WeightingFilter } from "./spl.ts";
 
 export type CalCheck = { ok: true; offset: number; dbfs: number; freq: number } | { ok: false; why: string };
 
@@ -35,4 +35,25 @@ export function checkCalibrator(x: Float64Array, fs: number, level: number, freq
   if (Math.max(...blocks) - Math.min(...blocks) > 0.4)
     return { ok: false, why: "The tone isn't steady. Hold the calibrator still, or check its battery, and try again." };
   return { ok: true, offset: level - mean, dbfs: mean, freq: found };
+}
+
+export type ReadingCheck = { ok: true; offset: number; dbfs: number } | { ok: false; why: string };
+
+/** Matches the mic to a level read some other way, such as on a handheld meter, using whatever steady sound is playing. */
+export function checkReading(x: Float64Array, fs: number, level: number, weight: "A" | "C"): ReadingCheck {
+  const f = new WeightingFilter(weight, fs), settle = Math.floor(fs / 2), seconds: number[] = [];
+  let peak = 0, sum = 0, n = 0;
+  for (let i = 0; i < x.length; i++) {
+    peak = Math.max(peak, Math.abs(x[i]));
+    const y = f.step(x[i]);
+    if (i < settle) continue;
+    sum += y * y;
+    if (++n === fs) { seconds.push(sum / n); sum = 0; n = 0; }
+  }
+  if (!seconds.length) return { ok: false, why: "Not enough audio arrived. Check that the interface is connected." };
+  if (peak >= 0.99) return { ok: false, why: "The mic input is clipping. Turn the preamp down and try again." };
+  const mean = dbfs(seconds.reduce((a, b) => a + b, 0) / seconds.length), each = seconds.map(dbfs);
+  if (mean < -80) return { ok: false, why: "Almost no signal on this input. Check the channel, the preamp gain and phantom power." };
+  if (Math.max(...each) - Math.min(...each) > 3) return { ok: false, why: "The level is moving too much to match. Play something steady, such as pink noise, and try again." };
+  return { ok: true, offset: level - mean, dbfs: mean };
 }

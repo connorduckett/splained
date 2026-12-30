@@ -4,6 +4,7 @@ import { type Curve, levelOver, spatialAverage, type Target, targetCurve } from 
 import { tfFreqs } from "../dsp/transfer.ts";
 import { freeColor, type Settings, type Trace } from "../shared.ts";
 import { type Box, FONT, freqGrid, fx, hz, INK, levelGrid, Plot, readout, stepFor, xf } from "./plot.tsx";
+import { usesBothScales } from "./Spectrum.tsx";
 import { change, engine, noise, paused, say, settings, shown, useTick } from "./store.ts";
 import { response, setResponse } from "./zoom.ts";
 
@@ -119,7 +120,7 @@ export function Response() {
         </div>
       )}
       <Plot label="Response of the system: level, phase and coherence by frequency" draw={(g, w, h, mouse) => {
-        const split = h > 230, m: Box = { x: 46, y: 22, w: w - 62, h: split ? (h - 78) * 0.66 : h - 50 };
+        const split = h > 230, m: Box = { x: 46, y: 22, w: w - 46 - (usesBothScales(s) ? 50 : 16), h: split ? (h - 78) * 0.66 : h - 50 };
         const ph: Box = { x: 46, y: m.y + m.h + 28, w: m.w, h: h - m.y - m.h - 56 };
         const { top, bottom } = view, range = top - bottom, y = (v: number) => m.y + (m.h * (top - v)) / range;
         freqGrid(g, m, !split); levelGrid(g, m, top, bottom, stepFor(range, m.h, [1, 3, 6, 12]), "left", (v) => (v > 0 ? `+${v}` : `${v}`));

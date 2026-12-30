@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkCalibrator } from "../src/dsp/calibrate.ts";
+import { checkCalibrator, checkReading } from "../src/dsp/calibrate.ts";
 import { FFT } from "../src/dsp/fft.ts";
 import { History } from "../src/dsp/history.ts";
 import { dbfs, SplMeter, WeightingFilter, weightingDb } from "../src/dsp/spl.ts";
@@ -143,6 +143,17 @@ describe("transfer function", () => {
 });
 
 describe("calibration", () => {
+  it("matches a typed reading in that reading's own weighting", () => {
+    const x = Float64Array.from({ length: FS * 3.5 }, (_, i) => 0.1 * Math.sin((2 * Math.PI * 100 * i) / FS)); // 100 Hz at -20 dBFS
+    for (const w of ["A", "C"] as const) {
+      const r = checkReading(x, FS, 85, w);
+      expect(r.ok && r.offset).toBeCloseTo(85 - (-20 + weightingDb(w, 100)), 1);
+    }
+  });
+  it("won't match a typed reading to silence, clipping or a moving level", () => {
+    const make = (g: (t: number) => number) => Float64Array.from({ length: FS * 3.5 }, (_, i) => g(i / FS) * Math.sin((2 * Math.PI * 500 * i) / FS));
+    for (const g of [() => 0, () => 1, (t: number) => 0.01 * 4 ** t]) expect(checkReading(make(g), FS, 85, "A").ok).toBe(false);
+  });
   const tone = (f: number, amp: number) => Float64Array.from(sine(f, amp, 3.2));
   it("turns a 114 dB calibrator tone into an offset", () => {
     const c = checkCalibrator(tone(1000, 0.1), FS, 114, 1000);

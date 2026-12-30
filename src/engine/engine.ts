@@ -1,4 +1,4 @@
-import { checkCalibrator } from "../dsp/calibrate.ts";
+import { checkCalibrator, checkReading } from "../dsp/calibrate.ts";
 import { History } from "../dsp/history.ts";
 import { SplMeter } from "../dsp/spl.ts";
 import { bandCentres, correctionAt, Rta } from "../dsp/spectrum.ts";
@@ -25,7 +25,7 @@ export class Engine {
   private centres: Float64Array = bandCentres(12);
   private tf: { key: string; t: Transfer; base: number; located: boolean; tryAt: number; fs: number; cross: boolean } | null = null;
   private corr = new Map<string, { points: unknown; bands: number; rta: Float64Array; tf: Float64Array }>();
-  private cal: { input: Input; level: number; from: number; hist: History; fs: number } | null = null;
+  private cal: { input: Input; level: number; weight?: "A" | "C"; from: number; hist: History; fs: number } | null = null;
 
   constructor(private backend: Backend, private send: (m: FromEngine) => void, private now = () => Date.now()) {}
 
@@ -44,7 +44,7 @@ export class Engine {
       case "setDelay":
         if (this.tf) { this.tf.t.setDelay((m.ms / 1000) * this.tf.fs, this.channel(this.s.mic)?.hist.total); this.tf.located = true; }
         break;
-      case "calibrate": this.startCal(m.input, m.level); break;
+      case "calibrate": this.startCal(m.input, m.level, m.weight); break;
     }
   }
 
@@ -214,18 +214,18 @@ export class Engine {
     return c;
   }
 
-  private startCal(id: string, level: number) {
+  private startCal(id: string, level: number, weight?: "A" | "C") {
     const input = this.s.inputs.find((i) => i.id === id), c = this.channel(id);
     if (!input || !c) { this.send({ type: "calibrated", input: id, ok: false, why: "This input isn't running. Check that its device is connected." }); return; }
-    this.cal = { input, level, from: c.hist.total, hist: c.hist, fs: c.open.fs };
+    this.cal = { input, level, weight, from: c.hist.total, hist: c.hist, fs: c.open.fs };
   }
   private finishCal() {
     const c = this.cal!; this.cal = null;
-    const x = new Float64Array(Math.floor(c.fs * 3));
+    const x = new Float64Array(Math.floor(c.fs * (c.weight ? 3.5 : 3)));
     c.hist.copy(c.hist.total - x.length, x);
-    const r = checkCalibrator(x, c.fs, c.level, 1000);
+    const r = c.weight ? checkReading(x, c.fs, c.level, c.weight) : checkCalibrator(x, c.fs, c.level, 1000);
     const m: CalResult = r.ok
-      ? { type: "calibrated", input: c.input.id, ok: true, dbfs: r.dbfs, cal: { offset: r.offset, at: this.now(), level: c.level } }
+      ? { type: "calibrated", input: c.input.id, ok: true, dbfs: r.dbfs, cal: { offset: r.offset, at: this.now(), level: c.level, ...(c.weight ? { weight: c.weight } : {}) } }
       : { type: "calibrated", input: c.input.id, ok: false, why: r.why };
     this.send(m);
   }

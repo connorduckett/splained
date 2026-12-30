@@ -16,7 +16,9 @@ export function freeColor(used: string[], set = COLORS) {
   }
 }
 
-export type Calibration = { offset: number; at: number; level: number };
+export type Calibration = { offset: number; at: number; level: number;
+  /** Set when the level was typed in from another meter instead of read from a calibrator. */
+  weight?: "A" | "C" };
 export type Input = {
   id: string; name: string; api: string; device: string; channel: number; kind: "mic" | "line"; color: string;
   visible: boolean; nudge: number; cal?: Calibration; correction?: { name: string; points: [number, number][] };
@@ -36,7 +38,7 @@ export type Settings = {
   rta: { perOct: number; seconds: number };
   tf: { seconds: number; size: number | "auto"; smooth: number; normalize: boolean };
   peakHold: boolean; target: Target;
-  traces: Trace[]; calLevel: number; autoCheck: boolean;
+  traces: Trace[]; calLevel: number; calBy: "calibrator" | "reading"; autoCheck: boolean;
   panels: Panels; heat: { input: string | null; seconds: number };
   /** The detached SPL window. transparency is 0 (solid) to 100 (only the number shows). */
   splWindow: { float: boolean; transparency: number };
@@ -45,7 +47,7 @@ export const defaults: Settings = {
   inputs: [], output: null, splInput: null, ref: "noise", mic: null, weight: "A", speed: "slow",
   rta: { perOct: 12, seconds: 0.5 }, tf: { seconds: 4, size: "auto", smooth: 12, normalize: true },
   peakHold: false, target: { kind: "flat", lows: 6, highs: -3 },
-  traces: [], calLevel: 94, autoCheck: true,
+  traces: [], calLevel: 94, calBy: "calibrator", autoCheck: true,
   panels: { spectrum: true, heat: false, response: true }, heat: { input: null, seconds: 30 }, splWindow: { float: true, transparency: 25 },
 };
 
@@ -77,7 +79,7 @@ export type ToEngine =
   | { type: "noise"; noise: Noise }
   | { type: "rescan" } | { type: "resetSpl" } | { type: "resetMax"; input: string } | { type: "resetTf" } | { type: "findDelay" }
   | { type: "setDelay"; ms: number }
-  | { type: "calibrate"; input: string; level: number };
+  | { type: "calibrate"; input: string; level: number; weight?: "A" | "C" };
 
 export const deviceKey = (api: string, device: string) => `${api}|${device}`;
 

@@ -67,6 +67,17 @@ try {
   await click("Response"); await click("Heat map");
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1020, 680)); await w.getByLabel("Frequencies shown").selectOption({ index: 1 }); await w.waitForTimeout(400); await shot("small");
   const last = await w.locator("header button").last().boundingBox(); assert.ok(last.x + last.width <= (await w.evaluate(() => innerWidth)), "header fits");
+
+  // Calibrating to a typed level, with no calibrator.
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1360, 860));
+  await w.getByRole("button", { name: "Calibrate this mic" }).click(); await click("Type in the SPL");
+  const go = w.getByRole("button", { name: "Set level" }); assert.ok(await go.isDisabled(), "needs a number first");
+  await w.getByLabel("SPL now").fill("500"); assert.ok(await go.isDisabled(), "refuses a wild number");
+  await w.getByLabel("SPL now").fill("88.5"); await shot("type-spl"); await go.click();
+  await w.getByText("Done. That sound now reads 88.5 dBA.").waitFor({ timeout: 8000 }); await w.waitForTimeout(700); await shot("typed-done");
+  const cal = (await load()).inputs[0].cal; assert.equal(cal.level, 88.5); assert.equal(cal.weight, "A");
+  await click("Back to measuring"); await w.waitForTimeout(500); await shot("typed-view");
+  const now = parseFloat(await w.locator(".big b").innerText()); assert.equal(await w.locator(".big b").getAttribute("class"), "loud", "88.5 is yellow"); assert.ok(Math.abs(now - 88.5) < 0.6, `should read about 88.5, got ${now}`);
   assert.deepEqual(errors, []);
   await app.close(); console.log("Tools test passed");
 } catch (e) { await shot("failed").catch(() => {}); console.error(e, errors); await app.close().catch(() => {}); process.exit(1); }
