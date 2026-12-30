@@ -97,10 +97,14 @@ assert.equal(await top(), false);
 assert.match(await pop.locator("main").getAttribute("style"), /0\.2\)/);
 if (shots) await pop.screenshot({ path: join(shots, "12-pop-clear.png"), omitBackground: true });
 await click("Back to measuring");
-await w.keyboard.press("Escape"); await w.waitForTimeout(3000);
-const max = async () => parseFloat(await pop.locator(".max strong").innerText()), loud = await max();
-await pop.locator(".max").click(); await w.waitForTimeout(500);
-assert.ok((await max()) < loud - 3, `max should reset from ${loud}, got ${await max()}`);
+// Waits for each change rather than a fixed time, since GitHub's machines can stall for seconds.
+const until = async (what, ok, ms = 20000) => { for (const end = Date.now() + ms; !(await ok());) { assert.ok(Date.now() < end, what); await w.waitForTimeout(200); } };
+const num = async (at) => parseFloat(await pop.locator(at).innerText());
+await w.keyboard.press("Escape"); const loud = await num(".max strong");
+await until("the level drops when the noise stops", async () => (await num("b")) < loud - 5);
+assert.ok((await num(".max strong")) >= loud, "max holds until it's pressed");
+await pop.locator(".max").click();
+await until("pressing max resets it", async () => (await num(".max strong")) < loud - 3);
 const size = await pop.evaluate(() => innerWidth), corner = await pop.locator(".grip").boundingBox();
 await pop.mouse.move(corner.x + 10, corner.y + 10); await pop.mouse.down(); await pop.mouse.move(corner.x + 90, corner.y + 40); await pop.mouse.up();
 await w.waitForTimeout(300); assert.ok((await pop.evaluate(() => innerWidth)) > size + 40, "corner resizes the window");
